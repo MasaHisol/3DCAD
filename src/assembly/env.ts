@@ -10,11 +10,9 @@ import type { PartDocument, Vec3 } from "../core/types";
 import type { BodyMesh, Placement, RFeature } from "../kernel/protocol";
 import { confirmDialog, contextMenu, download, h, iconEl, markingMenu, modal, pickFile, toast, type MenuItem } from "../ui/dom";
 import { PropertyPanel } from "../ui/panel";
-import type { RibbonTab } from "../ui/ribbon";
 import type { Pick, ToolHandler } from "../viewer/viewport";
-import { lazyCommand, loadLazyCommand } from "../commands/features";
 import { analyzeDof, explodeOffsets, type DofReport } from "./motion";
-import { startDrive, startExplode } from "./motionUi";
+import { startDrive } from "./motionUi";
 import { patternMatrices, type AsmPattern } from "./pattern";
 import { LIGHT_OPEN_COMPONENTS, boxMatrix, hashKey, matchesFilter, rebuildOrder, useProxy } from "./largeAsm";
 import { displayMeshCache } from "../core/meshCache";
@@ -24,7 +22,7 @@ import { constraintError, solveAssembly, type SolverConstraint } from "./solver"
 import { RouteManager } from "../routing/ui";
 import { AsmViewing } from "./viewing";
 import { BomPanel } from "../ui/bomPanel";
-import { colorMenu, openInterferencePanel, openViewsPanel, renderLegend, visibilityMenu } from "../ui/asmViewUi";
+import { openInterferencePanel, renderLegend } from "../ui/asmViewUi";
 import { edgeGeo, faceGeo, geoFromRef, meshEdgeRef, meshFaceRef } from "./toporef";
 import { IDENTITY, newAssembly, type AsmComponent, type AsmConstraint, type AsmConstraintType, type AssemblyDocument, type GeoRef } from "./types";
 
@@ -1163,148 +1161,6 @@ export class AssemblyEnv {
     } catch (e) {
       toast((e as Error).message, "error");
     }
-  }
-
-  // -------------------------------------------------------------- ribbon ---
-
-  ribbonTab(): RibbonTab {
-    const app = this.app;
-    const isAsm = () => app.env === "assembly";
-    return {
-      id: "assemble",
-      label: "組立",
-      visible: isAsm,
-      panels: [
-        {
-          title: "コンポーネント",
-          items: [
-            {
-              id: "asm-place",
-              label: "配置",
-              icon: "import",
-              shortcut: "P",
-              tip: "パーツ (.3dcp) や STEP ファイルをアセンブリに配置します。",
-              action: () => {
-                const b = document.querySelector('[data-cmd="asm-place"]')!.getBoundingClientRect();
-                this.placeMenu(b.left, b.bottom + 2);
-              },
-            },
-            { id: "asm-create", label: "作成", icon: "new", tip: "新しいパーツを作成し、アセンブリ内で編集します。", action: () => this.createPart() },
-            { id: "asm-pattern", label: "パターン", icon: "rectPattern", tip: "選択したコンポーネントを矩形状 / 円形状に並べます (元に追従)。", action: () => this.patternDialog() },
-            { id: "asm-library", label: "標準部品", icon: "library", tip: "ボルト・ナット・座金・ピン・軸受を規格寸法で配置します (コンテンツ センター)。", action: () => openLibrary(this.app) },
-          ],
-        },
-        {
-          title: "位置",
-          items: [
-            {
-              stack: [
-                { id: "asm-move", label: "自由移動", icon: "pan", size: "small", shortcut: "V", action: () => this.setDragMode("move"), active: () => this.dragMode === "move" },
-                { id: "asm-rotate", label: "自由回転", icon: "orbit", size: "small", shortcut: "G", action: () => this.setDragMode("rotate"), active: () => this.dragMode === "rotate" },
-              ],
-            },
-          ],
-        },
-        {
-          title: "関係",
-          items: [
-            { id: "asm-constrain", label: "拘束", icon: "mate", shortcut: "C", tip: "メイト・フラッシュ・挿入・軸・角度でコンポーネントの位置を決めます。", action: () => this.startConstraint(), active: () => this.command?.id === "constraint" },
-            {
-              stack: [
-                { id: "asm-mate", label: "メイト", icon: "c-mate", size: "small", action: () => this.startConstraint(undefined, "mate") },
-                { id: "asm-insert", label: "挿入", icon: "c-insert", size: "small", action: () => this.startConstraint(undefined, "insert") },
-                { id: "asm-axis", label: "軸合わせ", icon: "c-axis", size: "small", action: () => this.startConstraint(undefined, "axis") },
-              ],
-            },
-          ],
-        },
-        {
-          title: "モーション",
-          items: [
-            {
-              id: "asm-drive",
-              label: "拘束を駆動",
-              icon: "play",
-              tip: "角度 / オフセット拘束の値を連続的に変化させて機構の動きを確認します (干渉で停止できます)。",
-              action: () => startDrive(this, [...this.selected].find((id) => this.doc.constraints.some((c) => c.id === id))),
-              active: () => this.command?.id === "drive",
-            },
-            {
-              id: "asm-analysis",
-              label: "構造解析",
-              icon: "stress",
-              tip: "アセンブリを部品同士接着として応力・固有値・座屈解析します (部品ごとの材料を反映)。",
-              action: () => {
-                this.app.cancelAsmCommand();
-                if (this.explode) (this.explode = 0), this.render();
-                const ready = lazyCommand("stress", this.app);
-                if (ready) this.app.startCommand(ready);
-                else void loadLazyCommand("stress").then(() => this.app.startCommand(lazyCommand("stress", this.app)!));
-              },
-            },
-            { id: "asm-explode", label: "分解", icon: "explode", tip: "コンポーネントを拘束の軸方向に分解して表示します (プレゼンテーション)。", action: () => startExplode(this), active: () => this.command?.id === "explode" || this.explode > 0 },
-          ],
-        },
-        {
-          title: "表示",
-          items: [
-            { id: "asm-light", label: "軽量表示", icon: "box", tip: "選択していない (編集中でない) コンポーネントを境界ボックスで表示し、縮小時は小さい部品のエッジを省略します (大規模アセンブリ)。", action: () => this.setLight(!this.light), active: () => this.light },
-            {
-              stack: [
-                { id: "asm-simplify", label: "パターンの簡略表示", icon: "rectPattern", size: "small", tip: "パターン インスタンス (サブアセンブリ相当) を境界ボックスで表示します。", action: () => this.setSimplifyPatterns(!this.simplifyPatterns), active: () => this.simplifyPatterns },
-                { id: "asm-isolate", label: "分離", icon: "eye", size: "small", tip: "選択したコンポーネント以外を非表示にします (選択のみ表示)。", action: () => this.isolateSelection() },
-                { id: "asm-showall", label: "すべて表示", icon: "eyeOff", size: "small", tip: "非表示・透明のコンポーネントをすべて元に戻します。", action: () => this.showAll() },
-              ],
-            },
-            {
-              stack: [
-                {
-                  id: "asm-visibility",
-                  label: "表示/非表示",
-                  icon: "eyeOff",
-                  size: "small",
-                  tip: "選択の非表示・他を透明に・締結部品や同じ部品をまとめて非表示などの表示切り替えです。",
-                  action: () => {
-                    const b = document.querySelector('[data-cmd="asm-visibility"]')?.getBoundingClientRect();
-                    visibilityMenu(this.app, b?.left ?? 200, (b?.bottom ?? 120) + 2);
-                  },
-                },
-                { id: "asm-transparent", label: "他を透明に", icon: "shaded", size: "small", tip: "選択したコンポーネント以外を半透明で表示します。", action: () => (this.selected.size ? this.viewing.transparentOthers([...this.selected]) : toast("コンポーネントを選択してください", "warn")) },
-                {
-                  id: "asm-colorby",
-                  label: "色分け",
-                  icon: "material",
-                  size: "small",
-                  tip: "コンポーネント・部品・材質・ランダム・階層ごとに色分けし、凡例を表示します。",
-                  action: () => {
-                    const b = document.querySelector('[data-cmd="asm-colorby"]')?.getBoundingClientRect();
-                    colorMenu(this.app, b?.left ?? 200, (b?.bottom ?? 120) + 2);
-                  },
-                  active: () => this.viewing.colorMode !== "default",
-                },
-              ],
-            },
-            { id: "asm-views", label: "表示状態", icon: "screenshot", tip: "カメラ・表示/非表示・透明・分解・断面・表示スタイル・色分けを名前付きビューとして保存し、呼び出します。", action: () => openViewsPanel(this.app) },
-          ],
-        },
-        {
-          title: "検査",
-          items: [
-            { id: "asm-interference", label: "干渉解析", icon: "intersect", tip: "すべて (または選択) の組み合わせの干渉体積と接触を計算し、重なりを 3D で表示します (除外リスト・締結部品の扱い・大規模時は並列計算)。", action: () => this.checkInterference() },
-            { id: "measure-clearance", label: "クリアランス", icon: "measure", tip: "コンポーネント間の最小距離がしきい値未満の組を一覧します (最近点を表示、測定注記として保存)。", action: () => this.app.commands.run("measure-clearance") },
-            { id: "asm-route", label: "配線・配管", icon: "sweep", tip: "電線・ケーブル / ホース / パイプの経路を部品の面・円の中心・コネクタ点で定義し、曲げ R 付きのチューブを作成します (長さ・曲げ・干渉チェック、切断リスト)。", action: () => this.routes.open(), active: () => this.command?.id === "routes" || this.command?.id === "route" },
-            { id: "asm-bom", label: "部品表", icon: "iprops", tip: "部品表 (BOM) を構成 / 数量で表示します。行を選ぶと 3D と連動して選択されます (検索・CSV 書き出し)。", action: () => this.openBom() },
-          ],
-        },
-        {
-          title: "書き出し",
-          items: [
-            { id: "asm-step", label: "STEP 書き出し", icon: "export", tip: "アセンブリを STEP で書き出します (Inventor で開けます)。", action: () => this.exportStep() },
-            { id: "asm-drawing", label: "図面ビュー", icon: "drawing", tip: "アセンブリの 2D 図面ビューを作成します。", action: () => this.app.openDrawingEnv() },
-          ],
-        },
-      ],
-    };
   }
 }
 

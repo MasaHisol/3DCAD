@@ -7,7 +7,7 @@ import { ModelBrowser } from "../ui/browser";
 import { h, iconEl, toast } from "../ui/dom";
 import { icon } from "../ui/icons";
 import { Ribbon } from "../ui/ribbon";
-import { buildRibbonTabs } from "../ui/ribbonTabs";
+import { buildRibbonTabs } from "../commands/registry";
 import { ViewCube } from "../viewer/viewcube";
 import { Viewport } from "../viewer/viewport";
 import { openShortcuts } from "../ui/dialogs";
@@ -165,7 +165,7 @@ export function mount(app: App, root: HTMLElement) {
       throw e;
     }
   };
-  app.ribbon = new Ribbon(ribbonHost, [...buildRibbonTabs(app), app.drawing.ribbonTab()], (a) => app.fileMenu(a));
+  app.ribbon = new Ribbon(ribbonHost, buildRibbonTabs(app), (a) => app.fileMenu(a));
   app.ribbon.onHelp = (id) => void openHelp(app, id);
   trackHoveredCommand();
 

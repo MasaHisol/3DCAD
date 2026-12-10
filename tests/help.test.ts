@@ -1,33 +1,29 @@
-// 使い方ヘルプ: すべてのリボン コマンドにヘルプ ページがあり、リンク先 (関連コマンド・
-// レッスン・座学テキストの章) が実在すること。
-import { existsSync, readFileSync } from "node:fs";
+// 使い方ヘルプ: 登録されたすべてのコマンド (src/commands/registry) にヘルプ ページがあり、
+// リンク先 (関連コマンド・レッスン・座学テキストの章) が実在すること。
 import { describe, expect, it } from "vitest";
 import { HELP_PAGES, LESSON_TITLES } from "../src/help/content";
 import { FIGURE_KINDS, figure } from "../src/help/figures";
-import { RIBBON_SOURCES, ribbonSection, scanRibbonIds } from "../src/help/scan";
+import { COMMAND_DEFS, layoutCommandIds } from "../src/commands/registry";
 import { searchHelp } from "../src/help/search";
 import { TEXTBOOK_TITLES } from "../src/learn/textbookTitles";
 import { CURRICULUM } from "../src/learn/curriculum";
 
-const commands = RIBBON_SOURCES.flatMap(([file, start]) => {
-  expect(existsSync(file), file).toBe(true);
-  const sec = ribbonSection(readFileSync(file, "utf8"), start);
-  expect(sec.length, `ribbon definition in ${file}`).toBeGreaterThan(100);
-  return scanRibbonIds(sec);
-});
+/** Ribbon / viewer commands (their help page title contains the label). */
+const commands = COMMAND_DEFS.filter((d) => d.ribbon !== false);
 const pages = new Map(HELP_PAGES.map((p) => [p.id, p]));
 
 describe("help coverage", () => {
   it("finds the ribbon commands", () => {
-    // sanity: the scanner sees the known commands of every environment
+    // sanity: the registry has the known commands of every environment
     const ids = new Set(commands.map((c) => c.id));
     for (const id of ["sketch", "extrude", "sk-line", "sk-coincident", "sm-cut", "surf-thicken", "asm-bom", "dw-projected", "dw-close", "vw-edit", "measure", "section"]) expect(ids.has(id), id).toBe(true);
     expect(ids.has("model")).toBe(false); // tab ids are not commands
+    for (const id of layoutCommandIds()) expect(ids.has(id), id).toBe(true);
     expect(commands.length).toBeGreaterThan(160);
   });
 
-  it("every ribbon command has a help page", () => {
-    const missing = commands.filter((c) => !pages.has(c.id)).map((c) => `${c.id} (${c.label})`);
+  it("every registered command has a help page", () => {
+    const missing = COMMAND_DEFS.filter((c) => !pages.has(c.help ?? c.id)).map((c) => `${c.id} (${c.label})`);
     expect(missing, `commands without help: add pages to src/help/content.ts`).toEqual([]);
   });
 

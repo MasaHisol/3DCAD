@@ -5,7 +5,8 @@ import type { FaceRef, PlaneDef, SketchFeature } from "../core/types";
 import type { Command } from "../commands/command";
 import { confirmDialog, contextMenu, markingMenu, toast, type MenuItem } from "../ui/dom";
 import type { SketchTool } from "../viewer/sketchEditor";
-import { openIProperties, openParameters } from "../ui/dialogs";
+import { commandMenu, commandRing } from "../commands/registry";
+import { MODEL_MARKING_LIST, MODEL_MARKING_RING, SKETCH_MARKING_LIST, SKETCH_MARKING_RING } from "../commands/registry/menus";
 import type { App } from "../app";
 
 // Part environment: model tool and marking menu, commands, sketch mode and feature operations of the browser.
@@ -29,28 +30,9 @@ export function modelMarkingMenu(app: App, x: number, y: number) {
   markingMenu(
     x,
     y,
-    [
-      { label: "2D スケッチ", icon: "sketch", action: () => c.run("sketch") },
-      { label: "押し出し", icon: "extrude", action: () => c.run("extrude") },
-      { label: "穴", icon: "hole", action: () => c.run("hole") },
-      { label: "フィレット", icon: "fillet", action: () => c.run("fillet") },
-      last ? { label: `繰り返し: ${last.label}`, icon: last.icon, action: () => c.run(last.id) } : { label: "測定", icon: "measure", action: () => c.run("measure") },
-      { label: "面取り", icon: "chamfer", action: () => c.run("chamfer") },
-      { label: "回転", icon: "revolve", action: () => c.run("revolve") },
-      { label: "ホーム ビュー", icon: "home", action: () => app.homeView() },
-    ],
-    [
-      { label: "全体表示", icon: "zoomFit", shortcut: "Home", action: () => app.vp.fitAll() },
-      { label: "注視", icon: "lookAt", shortcut: "PageUp", disabled: !app.vp.selection.length, action: () => app.lookAtSelection() },
-      { separator: true, label: "" },
-      { label: "シェル", icon: "shell", action: () => c.run("shell") },
-      { label: "作業平面", icon: "workplane", action: () => c.run("workplane") },
-      { label: "測定", icon: "measure", shortcut: "M", action: () => c.run("measure") },
-      { label: "iProperties", icon: "iprops", action: () => openIProperties(app) },
-      { label: "パラメータ", icon: "params", action: () => openParameters(app) },
-      { separator: true, label: "" },
-      ...app.viewCtx.withView([]),
-    ],
+    // ring slot 5: repeat the last command (or 測定)
+    commandRing(app, MODEL_MARKING_RING).map((it, i) => (i === 4 && last ? { label: `繰り返し: ${last.label}`, icon: last.icon, action: () => c.run(last.id) } : it)),
+    [...commandMenu(app, MODEL_MARKING_LIST), ...app.viewCtx.withView([])],
   );
 }
 
@@ -162,29 +144,7 @@ export function sketchTool_(app: App, t: SketchTool) {
 }
 
 export function sketchMarkingMenu(app: App, x: number, y: number) {
-  const t = (tool: SketchTool) => () => app.sketchTool_(tool);
-  markingMenu(
-    x,
-    y,
-    [
-      { label: "線分", icon: "line", action: t("line") },
-      { label: "円", icon: "circle", action: t("circle") },
-      { label: "長方形", icon: "rect", action: t("rect") },
-      { label: "寸法", icon: "dimension", action: t("dimension") },
-      { label: "スケッチを終了", icon: "finish", action: () => app.exitSketch(true) },
-      { label: "トリム", icon: "trim", action: t("trim") },
-      { label: "円弧", icon: "arc", action: t("arc") },
-      { label: "一致拘束", icon: "coincident", action: t("coincident") },
-    ],
-    [
-      { label: "注視", icon: "lookAt", shortcut: "PageUp", action: () => app.lookAtSelection() },
-      { label: "スライス表示", icon: "section", shortcut: "F7", checked: app.sliceGraphics, action: () => app.toggleSlice() },
-      { separator: true, label: "" },
-      { label: "コンストラクション", icon: "construction", action: () => app.sketchEditor?.toggleConstruction() },
-      { label: "削除", icon: "delete", shortcut: "Delete", disabled: !app.sketchEditor?.selected.size, action: () => app.sketchEditor?.deleteSelection() },
-      { label: "拘束を表示/非表示", icon: "eye", shortcut: "F8", action: () => app.toggleConstraintGlyphs() },
-    ],
-  );
+  markingMenu(x, y, commandRing(app, SKETCH_MARKING_RING), commandMenu(app, SKETCH_MARKING_LIST));
 }
 
 export function toggleConstraintGlyphs(app: App) {

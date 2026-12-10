@@ -1,10 +1,11 @@
 // 閲覧専用モード: 編集 UI (編集用リボン タブ・タイムライン・フィーチャ編集・スケッチ) を隠し、
 // 表示・測定・断面・分解・部品表・プロパティ・画像/印刷だけを並べた「閲覧」タブで表示する。
-// 閲覧タブは下の VIEWER_PANELS (コマンド id の一覧) から作るので、他のモジュールが追加した
+// 閲覧タブは下の VIEWER_PANELS (コマンド id の一覧) とコマンド定義 (src/commands/registry) から作るので、他のモジュールが追加した
 // コマンドも registerViewerCommand(id) で並べられる (定義のない id は表示しない)。
 import type { App } from "../app";
 import type { RibbonButton, RibbonItem, RibbonTab } from "./ribbon";
 import { h, iconEl, toast } from "./dom";
+import { getCommandDef, inCommandEnv, ribbonButton } from "../commands/registry";
 
 /** Formats that open in the viewer mode when double-clicked (keep in sync with electron/fileRouting.cjs). */
 export const VIEWER_EXTS = ["stp", "step", "igs", "iges", "gltf", "glb", "stl", "obj", "3mf", "ply", "e57", "ifc", "dxf"];
@@ -26,7 +27,7 @@ export function viewerRequested(search: string, argv: readonly string[] = []): b
 
 export interface ViewerPanel {
   title: string;
-  /** Ribbon command ids (any tab) or viewer-only ids (vw-*). */
+  /** Command ids (registry): ribbon commands of any tab or viewer-only ids (vw-*). */
   ids: string[];
 }
 
@@ -67,26 +68,21 @@ export function viewerAllowsKey(e: { key: string; ctrlKey: boolean; metaKey: boo
   return !["Delete", "Backspace"].includes(e.key);
 }
 
-/** The viewer tab's own buttons (open / print / tree / help / edit mode). */
+/** The viewer tab, generated from VIEWER_PANELS and the command definitions. */
 export function viewerRibbonTab(app: App, mode: ViewerMode): RibbonTab {
-  const own: RibbonButton[] = [
-    { id: "vw-open", label: "開く", icon: "open", shortcut: "Ctrl+O", tip: "STEP・IGES・glTF・STL・OBJ・3MF・PLY・E57・IFC・DXF などを開いて表示します。", action: () => void mode.pickAndOpen() },
-    { id: "vw-print", label: "印刷", icon: "screenshot", size: "small", shortcut: "Ctrl+P", tip: "現在のビューを印刷します (PDF に保存することもできます)。", action: () => mode.print() },
-    { id: "vw-tree", label: "モデル構成", icon: "assembly", size: "small", tip: "モデル ブラウザ (部品構成・フィーチャ一覧) の表示を切り替えます。", action: () => mode.toggleTree(), active: () => !document.documentElement.classList.contains("viewer-no-tree") },
-    { id: "vw-help", label: "ヘルプ", icon: "help", size: "small", shortcut: "F1", tip: "閲覧モードの使い方を表示します。", action: () => void import("../help").then((m) => m.openHelp(app, "help:viewer")) },
-    { id: "vw-edit", label: "編集モードで開く", icon: "edit", tip: "閲覧モードを終了し、スケッチ・フィーチャ・図面などすべての編集機能を使えるようにします。", action: () => mode.exit() },
-  ];
   const tab: RibbonTab = { id: "viewer", label: "閲覧", visible: () => mode.active, panels: [] };
   const resolve = (id: string): RibbonButton | null => {
-    const o = own.find((b) => b.id === id);
-    if (o) return o;
-    // a command of another tab: shown only while its tab belongs to the current environment
+    const def = getCommandDef(id);
+    if (!def) return null;
+    if (def.viewerOnly) return ribbonButton(app, id);
+    // a command of another tab (its placement there): enabled only in its environments
+    const envs = def.viewerEnvs ?? def.envs;
     for (const t of app.ribbon.tabs) {
       if (t.id === "viewer") continue;
       for (const p of t.panels)
         for (const it of p.items)
           for (const b of "stack" in it ? it.stack : "custom" in it ? [] : [it])
-            if (b.id === id) return { ...b, enabled: () => (!t.visible || t.visible()) && (!b.enabled || b.enabled()) };
+            if (b.id === id) return { ...b, enabled: () => inCommandEnv(app, def, envs) && (!b.enabled || b.enabled()) };
     }
     return null;
   };

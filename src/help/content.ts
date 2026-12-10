@@ -1,6 +1,6 @@
 // 使い方ヘルプの本文 (コマンドごとの説明ページ)。ヘルプを開いたときだけ読み込まれる (lazy)。
-// リボンのコマンド id と 1 対 1 に対応する。tests/help.test.ts がリボン定義を走査し、
-// ヘルプのないコマンドがあると失敗する。ラベルは src/ui/ribbonTabs.ts などの表示と合わせること。
+// コマンド定義 (src/commands/registry) の id と 1 対 1 に対応する。tests/help.test.ts は
+// 登録されたコマンドにヘルプがないと失敗する。ラベルはコマンド定義の label と合わせること。
 
 import type { FigureKind } from "./figures";
 

@@ -1,12 +1,13 @@
 import { closeMenus, h, modal, toast } from "../ui/dom";
-import type { SketchTool } from "../viewer/sketchEditor";
+import { runKey, shortcutCommand } from "../commands/registry";
 import { NAV_PRESETS, type NavPreset } from "../viewer/viewport";
 import { openCommandSearch } from "../ui/commandSearch";
 import { viewerAllowsKey } from "../ui/viewerMode";
 import { hoveredCommand, openHelp } from "../help";
 import type { App } from "../app";
 
-// Settings (persisted preferences) and keyboard shortcuts.
+// Settings (persisted preferences) and keyboard shortcuts. Command letters / Ctrl+Shift+letter
+// come from the shortcut table of the command registry (src/commands/registry).
 
 export function loadSettings(app: App) {
   try {
@@ -86,8 +87,9 @@ export function installKeys(app: App) {
     const kl = k.toLowerCase();
     // Ctrl+Shift combinations first (Inventor defaults)
     if (ctrl && e.shiftKey) {
-      const shiftCmds: Record<string, string> = { k: "chamfer", m: "mirror", r: "rectPattern", o: "circPattern" };
-      if (shiftCmds[kl]) return void (e.preventDefault(), app.commands.run(shiftCmds[kl]));
+      // Ctrl+Shift+letter of the part commands (registry shortcut table)
+      const sc = shortcutCommand("part", e);
+      if (sc) return void (e.preventDefault(), runKey(app, sc));
       if (kl === "z") return void (e.preventDefault(), app.redo());
       if (kl === "s") return void (e.preventDefault(), app.save(true));
     }
@@ -120,14 +122,8 @@ export function installKeys(app: App) {
       if (k === "Enter" && app.asm.command) return void (e.preventDefault(), app.asm.command.ok());
       if (k === "Delete" || k === "Backspace") return void app.asm.deleteSelection();
       if (ctrl || e.altKey) return;
-      const r = app.vp.el.getBoundingClientRect();
-      const amap: Record<string, () => void> = {
-        p: () => app.asm.placeMenu(r.left + r.width / 2 - 100, r.top + r.height / 2 - 60),
-        c: () => app.asm.startConstraint(),
-        v: () => app.asm.setDragMode("move"),
-        g: () => app.asm.setDragMode("rotate"),
-      };
-      amap[kl]?.();
+      const ac = shortcutCommand("assembly", e);
+      if (ac) runKey(app, ac);
       return;
     }
     if (k === "Escape") {
@@ -151,15 +147,13 @@ export function installKeys(app: App) {
     if (ctrl || e.altKey) return;
     if (app.sketchEditor) {
       if (app.sketchEditor.captureKey(e)) return;
-      const map: Record<string, SketchTool> = { l: "line", c: "circle", a: "arc", r: "rect", d: "dimension", p: "point", x: "trim", g: "polygon" };
-      const tool = map[k.toLowerCase()];
-      if (tool && !(document.activeElement as HTMLElement)?.closest?.(".sk-hud")) return void app.sketchTool_(tool);
+      const tool = shortcutCommand("sketch", e);
+      if (tool && !(document.activeElement as HTMLElement)?.closest?.(".sk-hud")) return void runKey(app, tool);
       if (k.toLowerCase() === "s" && !e.shiftKey) return void app.exitSketch(true);
       return;
     }
-    const map: Record<string, string> = { s: "sketch", e: "extrude", r: "revolve", h: "hole", f: "fillet", m: "measure", q: "pushpull", t: "thread" };
-    const cmd = map[k.toLowerCase()];
-    if (cmd && !app.command) app.commands.run(cmd);
+    const cmd = shortcutCommand("part", e);
+    if (cmd && !app.command) runKey(app, cmd);
     if (k === "Enter" && app.command) {
       e.preventDefault();
       app.finishCommand(app.command, true);

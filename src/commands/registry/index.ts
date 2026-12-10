@@ -1,0 +1,128 @@
+// Stage 2.5 R2: the command-definition registry. Every command is declared once (see the
+// definition files next to this one) and the ribbon, marking menus, viewer tab, command search,
+// shortcut table and help coverage are generated from it.
+import type { App } from "../../app";
+import type { MarkingItem, MenuItem } from "../../ui/dom";
+import type { RibbonButton, RibbonItem, RibbonTab } from "../../ui/ribbon";
+import { ASSEMBLY_COMMANDS, ASSEMBLY_TAB } from "./assembly";
+import { DRAWING_COMMANDS, DRAWING_TAB } from "./drawing";
+import type { MenuSpec } from "./menus";
+import { PART_COMMANDS, PART_TABS, PART_TABS_2 } from "./part";
+import { SKETCH_COMMANDS, SKETCH_TAB } from "./sketch";
+import type { CommandDef, CommandEnv, LayoutRef, LayoutTab } from "./types";
+import { SEARCH_COMMANDS, VIEW_COMMANDS, VIEW_TAB } from "./view";
+
+export type { CommandDef, CommandEnv, LayoutTab, UndoHint } from "./types";
+
+/** Every command definition. */
+export const COMMAND_DEFS: readonly CommandDef[] = [...ASSEMBLY_COMMANDS, ...PART_COMMANDS, ...SKETCH_COMMANDS, ...VIEW_COMMANDS, ...DRAWING_COMMANDS, ...SEARCH_COMMANDS];
+
+/** The ribbon layout (tab order) as command ids. */
+export const RIBBON_LAYOUT: readonly LayoutTab[] = [ASSEMBLY_TAB, ...PART_TABS, SKETCH_TAB, ...PART_TABS_2, VIEW_TAB, DRAWING_TAB];
+
+const byId = new Map(COMMAND_DEFS.map((d) => [d.id, d]));
+
+export function getCommandDef(id: string): CommandDef | undefined {
+  return byId.get(id);
+}
+
+function must(id: string): CommandDef {
+  const d = byId.get(id);
+  if (!d) throw new Error(`unknown command: ${id}`);
+  return d;
+}
+
+/** The app is in the environment (sketch: sketch mode on top of a part). */
+export function inEnv(app: App, env: CommandEnv): boolean {
+  return env === "sketch" ? app.mode === "sketch" : app.env === env;
+}
+
+/** The command belongs to the current environment (not counting `enabled`). */
+export function inCommandEnv(app: App, def: CommandDef, envs: CommandDef["envs"] = def.envs): boolean {
+  return envs === "all" || envs.some((e) => inEnv(app, e));
+}
+
+/** Ribbon button of a layout placement. */
+export function ribbonButton(app: App, ref: LayoutRef, small = false): RibbonButton {
+  const o = typeof ref === "string" ? { id: ref } : ref;
+  const d = must(o.id);
+  const active = "active" in o ? o.active : d.active;
+  const enabled = d.enabled;
+  return {
+    id: d.id,
+    label: o.label ?? d.label,
+    icon: o.icon ?? d.icon,
+    shortcut: "shortcut" in o ? o.shortcut : d.shortcut,
+    tip: "tip" in o ? o.tip : d.tip,
+    size: small ? "small" : (d.size ?? "large"),
+    action: () => d.run(app),
+    enabled: enabled ? () => enabled(app) : undefined,
+    active: active ? () => active(app) : undefined,
+  };
+}
+
+/** The ribbon tabs, generated from RIBBON_LAYOUT. */
+export function buildRibbonTabs(app: App): RibbonTab[] {
+  return RIBBON_LAYOUT.map((t) => {
+    const env = t.env;
+    return {
+      id: t.id,
+      label: t.label,
+      contextual: t.contextual,
+      visible: env ? () => inEnv(app, env) : undefined,
+      panels: t.panels.map((p) => ({
+        title: p.title,
+        items: p.items.map((it): RibbonItem => (typeof it === "object" && "stack" in it ? { stack: it.stack.map((r) => ribbonButton(app, r, true)) } : ribbonButton(app, it))),
+      })),
+    };
+  });
+}
+
+/** Every command id placed in the ribbon layout. */
+export function layoutCommandIds(): string[] {
+  const ids: string[] = [];
+  for (const t of RIBBON_LAYOUT)
+    for (const p of t.panels)
+      for (const it of p.items) for (const r of typeof it === "object" && "stack" in it ? it.stack : [it]) ids.push(typeof r === "string" ? r : r.id);
+  return ids;
+}
+
+/** Menu items generated from command ids (MenuSpec: overrides, state-dependent fields, "-" separators). */
+export function commandMenu(app: App, specs: readonly MenuSpec[]): MenuItem[] {
+  return specs.map((s): MenuItem => {
+    if (s === "-") return { separator: true, label: "" };
+    const { id, dyn, ...over } = s;
+    const d = must(id);
+    return { label: d.label, icon: d.icon, action: () => d.run(app), ...over, ...dyn?.(app) };
+  });
+}
+
+/** Marking menu ring items (label, icon, action) generated from command ids. */
+export function commandRing(app: App, specs: readonly MenuSpec[]): MarkingItem[] {
+  return commandMenu(app, specs).map((m) => ({ label: m.label, icon: m.icon ?? "", action: m.action ?? (() => {}) }));
+}
+
+/** Keyboard shortcut → command, for the commands of one environment (letters and Ctrl+Shift+letter). */
+export function shortcutTable(env: CommandEnv): Map<string, CommandDef> {
+  const out = new Map<string, CommandDef>();
+  for (const d of COMMAND_DEFS) if (d.shortcut && d.envs !== "all" && d.envs.includes(env) && /^(Ctrl\+Shift\+)?[A-Z]$/.test(d.shortcut)) out.set(d.shortcut, d);
+  return out;
+}
+
+/** The command bound to a key event in an environment (letters / Ctrl+Shift+letter only). */
+export function shortcutCommand(env: CommandEnv, e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): CommandDef | undefined {
+  if (e.key.length !== 1) return undefined;
+  const k = e.key.toUpperCase();
+  const ctrl = e.ctrlKey || e.metaKey;
+  return shortcutTable(env).get(ctrl && e.shiftKey ? `Ctrl+Shift+${k}` : ctrl ? "" : k);
+}
+
+/** Runs a command from the keyboard. */
+export function runKey(app: App, d: CommandDef) {
+  (d.runKey ?? d.run)(app);
+}
+
+/** Non-ribbon commands of the command search, in their order. */
+export function searchOnlyCommands(): CommandDef[] {
+  return COMMAND_DEFS.filter((d) => d.ribbon === false);
+}

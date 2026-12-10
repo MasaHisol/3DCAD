@@ -7,7 +7,6 @@ import type { ViewGeometry } from "../kernel/protocol";
 import { encodeDxf, svgToDxf } from "../io/formats";
 import { IDENTITY } from "../assembly/types";
 import { confirmDialog, contextMenu, download, h, iconEl, modal, pickFile, promptDialog, toast, type MenuItem } from "../ui/dom";
-import type { RibbonTab } from "../ui/ribbon";
 import { arrangeDims, findChamfers, holeTable } from "./annolayout";
 import { pmiToViews } from "../mbd/drawing";
 import { attachTopo, expectedRef } from "./toporef";
@@ -33,6 +32,7 @@ import {
   type TitleBlock,
 } from "./types";
 
+export type DrawingTool = Tool;
 type Tool =
   | "select"
   | "base"
@@ -1733,127 +1733,20 @@ export class DrawingEnv {
     });
   }
 
-  // -------------------------------------------------------------- ribbon ---
-
-  ribbonTab(): RibbonTab {
-    const t = (id: Tool, label: string, icon: string, tip: string, size: "large" | "small" = "large", shortcut?: string) => ({
-      id: `dw-${id}`,
-      label,
-      icon,
-      tip,
-      size,
-      shortcut,
-      action: () => this.setTool(id),
-      active: () => this.tool === id,
-    });
-    return {
-      id: "drawing",
-      label: "図面",
-      visible: () => this.app.env === "drawing",
-      panels: [
-        {
-          title: "ビューを作成",
-          items: [
-            {
-              id: "dw-base",
-              label: "基準",
-              icon: "drawing",
-              tip: "モデルの基準ビュー (正面・平面・右側面・等角 など) を配置します。",
-              action: () => {
-                const b = document.querySelector('[data-cmd="dw-base"]')!.getBoundingClientRect();
-                contextMenu(
-                  b.left,
-                  b.bottom + 2,
-                  (Object.keys(ORIENTS) as StdOrient[]).map((o) => ({
-                    label: ORIENTS[o].label,
-                    checked: o === this.baseOrient,
-                    action: () => {
-                      this.baseOrient = o;
-                      this.setTool("base");
-                    },
-                  })),
-                );
-              },
-              active: () => this.tool === "base",
-            },
-            t("projected", "投影", "lookAt", "親ビューから投影ビュー (第三角法) / 等角図を作成します。"),
-            t("section", "断面", "section", "切断線を引いて断面図 (A-A) を作成します。切断面にはハッチングが入ります。"),
-            t("detail", "詳細", "search", "円で囲んだ部分を拡大した詳細図を作成します。"),
-            { id: "dw-breakout", label: "部分断面", icon: "section", tip: "ビューの一部を指定の深さまで取り除いて内部を見せます (ブレークアウト)。ビューを選択してから実行します。", action: () => this.breakoutView() },
-            { id: "dw-break", label: "破断", icon: "split", tip: "長い部品の中間を省略した破断図にします (寸法は実寸で表示)。ビューを選択してから実行します。", action: () => void this.breakView() },
-          ],
+  /** The base view orientation menu (ribbon 基準 button, command dw-base). */
+  baseMenu(x: number, y: number) {
+    contextMenu(
+      x,
+      y,
+      (Object.keys(ORIENTS) as StdOrient[]).map((o) => ({
+        label: ORIENTS[o].label,
+        checked: o === this.baseOrient,
+        action: () => {
+          this.baseOrient = o;
+          this.setTool("base");
         },
-        {
-          title: "寸法",
-          items: [
-            t("dim", "寸法", "dimension", "長さ・距離・直径・半径・角度を記入します。ダブルクリックで公差・はめあいを設定。", "large", "D"),
-            { stack: [t("hole", "穴注記", "hole", "穴の数と径 (4×φ6.6 など) を記入します。", "small"), t("centerline", "中心線", "workaxis", "2 線分の中間 / 2 円の中心を結ぶ中心線を引きます。", "small")] },
-          ],
-        },
-        {
-          title: "注記",
-          items: [
-            { stack: [t("note", "テキスト", "edit", "テキスト注記を配置します。", "small"), t("leader", "引出線注記", "edit", "引出線付きの注記を配置します。", "small"), t("surface", "表面性状", "pushpull", "表面性状記号 (Ra) を記入します。", "small")] },
-            { stack: [t("gdt", "幾何公差", "iprops", "幾何公差の枠 (平面度・位置度 など) を記入します。", "small"), t("datum", "データム", "fix", "データム記号を記入します。", "small"), t("balloon", "風船", "circPattern", "部品の品番を示す風船を記入します (アセンブリ)。", "small")] },
-            t("weld", "溶接記号", "weld", "JIS の溶接記号 (隅肉・開先・スポット、全周・現場溶接) を記入します。"),
-            {
-              stack: [
-                { id: "dw-pmi", label: "PMI 取り込み", icon: "dimension", size: "small", tip: "パーツの 3D 注記 (MBD / PMI) の寸法・公差・幾何公差・データム・表面性状を、選択したビュー (なければ基準ビュー) に図面注記として取り込みます。表示できないものは PMI 一覧の表にします。", action: () => void this.importPmi() },
-                { id: "dw-pmi-auto", label: "PMI 自動取り込み", icon: "check", size: "small", tip: "基準ビューを作成したときに 3D 注記 (PMI) を自動で取り込みます。", active: () => this.pmiOnCreate, action: () => (this.pmiOnCreate = !this.pmiOnCreate) },
-              ],
-            },
-            { id: "dw-parts", label: "部品表", icon: "rectPattern", tip: "部品表 (品番・品名・数量・材質) の表示を切り替えます。", action: () => this.togglePartsList() },
-          ],
-        },
-        {
-          title: "自動化",
-          items: [
-            { id: "dw-autodim", label: "自動寸法", icon: "dimension", tip: "外形寸法・穴の位置と径 (同径はまとめて 4×φ6.6 など)・R を自動で記入します。", action: () => {
-              const n = this.autoDimension();
-              this.render();
-              toast(n ? `${n} 個の寸法を追加しました` : "追加する寸法はありません", n ? "ok" : "info");
-            } },
-            {
-              stack: [
-                { id: "dw-style-base", label: "並列寸法", icon: "dimension", size: "small", tip: "自動寸法の穴位置を基準面からの並列寸法で記入します。", active: () => this.dimStyle === "baseline", action: () => (this.dimStyle = "baseline") },
-                { id: "dw-style-chain", label: "直列寸法", icon: "dimension", size: "small", tip: "自動寸法の穴位置を直列 (前の穴から) で記入します。", active: () => this.dimStyle === "chain", action: () => (this.dimStyle = "chain") },
-                { id: "dw-style-ord", label: "座標寸法", icon: "dimension", size: "small", tip: "自動寸法の穴位置を原点からの座標寸法 (累進) で記入します。", active: () => this.dimStyle === "ordinate", action: () => (this.dimStyle = "ordinate") },
-              ],
-            },
-            {
-              stack: [
-                { id: "dw-arrange", label: "寸法を整列", icon: "rectPattern", size: "small", tip: "重なった寸法を段に並べ替え、引出し寸法の文字を離します。", action: () => (this.arrangeDimensions(), this.render()) },
-                { id: "dw-holetable", label: "穴テーブル", icon: "hole", size: "small", tip: "穴に記号 (A1, B1 …) を付け、原点からの座標と径の表を配置します。", action: () => this.addHoleTable() },
-              ],
-            },
-            {
-              stack: [
-                { id: "dw-autoballoon", label: "自動風船", icon: "circPattern", size: "small", tip: "部品表の品番に合わせて風船を自動配置します (アセンブリ)。", action: () => this.autoBalloon() },
-                { id: "dw-set", label: "図面セット", icon: "drawing", size: "small", tip: "組立図に加えて、部品ごとの部品図 (寸法付き) をシートとして一括作成します。", action: () => void this.drawingSet() },
-              ],
-            },
-          ],
-        },
-        {
-          title: "シート",
-          items: [
-            { id: "dw-sheet", label: "シート設定", icon: "settings", tip: "用紙サイズ・向き・表題欄を設定します。", action: () => this.sheetSettings() },
-            { stack: [{ id: "dw-addsheet", label: "シートを追加", icon: "plus", size: "small", action: () => void this.addSheet() }, { id: "dw-fit", label: "全体表示", icon: "zoomFit", size: "small", action: () => this.fit() }, { id: "dw-auto", label: "自動配置", icon: "rectPattern", size: "small", tip: "基準・投影ビューを用紙に合わせて再配置します。", action: () => (this.autoLayout(), void this.refresh()) }] },
-          ],
-        },
-        {
-          title: "書き出し",
-          items: [
-            { id: "dw-pdf", label: "PDF", icon: "export", tip: "全シートをベクター PDF に出力します。", action: () => void this.exportPdf() },
-            { stack: [{ id: "dw-dxf", label: "DXF", icon: "export", size: "small", action: () => this.exportDxf() }, { id: "dw-svg", label: "SVG", icon: "export", size: "small", action: () => this.exportSvg() }] },
-          ],
-        },
-        {
-          title: "終了",
-          items: [{ id: "dw-close", label: "モデルに戻る", icon: "part", tip: "図面を閉じてモデリングに戻ります (図面はモデルと一緒に保存されます)。", action: () => this.app.leaveDrawingEnv() }],
-        },
-      ],
-    };
+      })),
+    );
   }
 
   /** Keyboard in the drawing environment. Returns true if handled. */

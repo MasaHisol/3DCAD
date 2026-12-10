@@ -1,6 +1,5 @@
 import type { App } from "../app";
-import { openLearningCenter } from "../learn/lazy";
-import { openTextbook } from "../learn/textbookLink";
+import { searchOnlyCommands } from "../commands/registry";
 import { h, iconEl } from "./dom";
 
 interface Entry {
@@ -11,24 +10,12 @@ interface Entry {
   run: () => void;
 }
 
-/** Fusion 360 / SOLIDWORKS-style command search (Ctrl+K). */
+/** Fusion 360 / SOLIDWORKS-style command search (Ctrl+K): the ribbon commands of the shown tabs and the search-only commands of the registry. */
 export function openCommandSearch(app: App) {
   document.querySelector(".cmd-search-back")?.remove();
   const entries: Entry[] = [
     ...app.ribbon.allCommands().map((c) => ({ label: c.label, where: c.tab, icon: c.icon, shortcut: c.shortcut, run: c.action })),
-    { label: "新規パーツ", where: "ファイル", icon: "new", shortcut: "Ctrl+N", run: () => app.newDocument() },
-    { label: "新規アセンブリ", where: "ファイル", icon: "assembly", run: () => app.newAssembly() },
-    { label: "開く", where: "ファイル", icon: "open", shortcut: "Ctrl+O", run: () => app.openFile() },
-    { label: "保存", where: "ファイル", icon: "save", shortcut: "Ctrl+S", run: () => app.save() },
-    { label: "インポート (STEP / STL / OBJ / DXF)", where: "ファイル", icon: "import", run: () => app.importFile() },
-    { label: "エクスポート (STEP / STL / 3MF / OBJ / GLB / DXF)", where: "ファイル", icon: "export", run: () => app.exportMenu(window.innerWidth / 2 - 150, 120) },
-    { label: "学習センター (チュートリアル・用語集)", where: "ヘルプ", icon: "learn", run: () => openLearningCenter(app) },
-    { label: "座学テキスト (設計の基礎・構造力学・設計ノウハウ・デザイン)", where: "ヘルプ", icon: "open", run: () => openTextbook() },
-    { label: "使い方ヘルプ", where: "ヘルプ", icon: "help", shortcut: "F1", run: () => void import("../help").then((m) => m.openHelp(app)) },
-    { label: app.viewer.active ? "編集モードで開く" : "閲覧モードに切り替え", where: "表示", icon: "eye", shortcut: "Ctrl+Shift+V", run: () => app.viewer.toggle() },
-    { label: "オプション (マウス操作)",where: "設定", icon: "settings", run: () => app.openSettings() },
-    { label: "元に戻す", where: "編集", icon: "undo", shortcut: "Ctrl+Z", run: () => app.undo() },
-    { label: "やり直し", where: "編集", icon: "redo", shortcut: "Ctrl+Y", run: () => app.redo() },
+    ...searchOnlyCommands().map((d) => ({ label: d.dynamicLabel?.(app) ?? d.label, where: d.where ?? "", icon: d.icon, shortcut: d.shortcut, run: () => d.run(app) })),
   ];
   const input = h("input", { class: "cmd-input", placeholder: "コマンドを検索 (例: 押し出し、fillet、DXF)…", spellcheck: "false" });
   const list = h("div", { class: "cmd-list", role: "listbox" });
