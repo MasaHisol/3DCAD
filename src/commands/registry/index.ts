@@ -2,6 +2,7 @@
 // definition files next to this one) and the ribbon, marking menus, viewer tab, command search,
 // shortcut table and help coverage are generated from it.
 import type { App } from "../../app";
+import { recordEntries, undoHintViolation } from "../../core/history";
 import type { MarkingItem, MenuItem } from "../../ui/dom";
 import type { RibbonButton, RibbonItem, RibbonTab } from "../../ui/ribbon";
 import { ASSEMBLY_COMMANDS, ASSEMBLY_TAB } from "./assembly";
@@ -24,6 +25,16 @@ const byId = new Map(COMMAND_DEFS.map((d) => [d.id, d]));
 
 export function getCommandDef(id: string): CommandDef | undefined {
   return byId.get(id);
+}
+
+/**
+ * Runs a command. In development builds the steps it records are checked against its `undo`
+ * hint (one transaction per command, view commands never dirty the file).
+ */
+export function runCommand(app: App, d: CommandDef): void {
+  if (!import.meta.env?.DEV) return d.run(app);
+  const bad = undoHintViolation(d.undo, recordEntries(() => d.run(app)));
+  if (bad) console.warn(`[undo] command ${d.id}: ${bad}`);
 }
 
 function must(id: string): CommandDef {
@@ -55,7 +66,7 @@ export function ribbonButton(app: App, ref: LayoutRef, small = false): RibbonBut
     shortcut: "shortcut" in o ? o.shortcut : d.shortcut,
     tip: "tip" in o ? o.tip : d.tip,
     size: small ? "small" : (d.size ?? "large"),
-    action: () => d.run(app),
+    action: () => runCommand(app, d),
     enabled: enabled ? () => enabled(app) : undefined,
     active: active ? () => active(app) : undefined,
   };
@@ -93,7 +104,7 @@ export function commandMenu(app: App, specs: readonly MenuSpec[]): MenuItem[] {
     if (s === "-") return { separator: true, label: "" };
     const { id, dyn, ...over } = s;
     const d = must(id);
-    return { label: d.label, icon: d.icon, action: () => d.run(app), ...over, ...dyn?.(app) };
+    return { label: d.label, icon: d.icon, action: () => runCommand(app, d), ...over, ...dyn?.(app) };
   });
 }
 

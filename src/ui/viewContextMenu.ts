@@ -5,15 +5,16 @@
 // The items are part bodies ("b<i>") in the part environment — grouped by the
 // STEP product structure when the bodies came from an assembly STEP — and
 // components in the assembly environment. Every hide / isolate / transparency /
-// colour change goes through one view undo stack (core/viewUndo.ts), so Ctrl+Z
-// undoes it in both modes and the viewer mode never marks the file modified.
+// colour change is one "view" step in the active document's history (core/history.ts),
+// so Ctrl+Z undoes it in exact order with document edits, and the viewer mode never
+// marks the file modified.
 import * as THREE from "three";
 import type { App } from "../app";
 import { GHOST_OPACITY } from "../assembly/viewing";
 import { formatNumber } from "../core/expr";
 import * as VS from "../core/viewState";
 import { buildTree, filterTree, nodeItems, type TreeNode } from "../core/viewTree";
-import { ViewUndo } from "../core/viewUndo";
+import { statePatch, type History } from "../core/history";
 import { SECTION_AXES } from "../viewer/section";
 import type { Vec3 } from "../core/types";
 import { floatPanel } from "./bomPanel";
@@ -96,24 +97,21 @@ interface Target {
   selection(): string[];
   select(ids: string[]): void;
   itemOfBody(bi: number): string | undefined;
-  docDepth(): number;
+  /** History of the document the view step belongs to. */
+  history(): History;
 }
-
-type UndoState = { kind: "part" | "assembly"; s: VS.ViewSt };
 
 export class ViewController {
   /** Part bodies' display state ("b<i>" ids). */
   partState: VS.ViewSt = VS.emptyView();
   /** Bodies selected as a whole (tree / box selection) in the part environment. */
   partSel = new Set<number>();
-  readonly undo: ViewUndo<UndoState>;
   readonly listeners = new Set<() => void>();
   /** Bodies hidden for the moment by Alt+click. */
   altHidden: number[] = [];
   /** Tree groups collapsed by the user. */
   private collapsed = new Set<string>();
   private partColored = false;
-  private lastKind: "part" | "assembly" | null = null;
   /** Point / face normal under the cursor when the menu opened. */
   private menuPoint: { point: Vec3; normal?: Vec3 } | null = null;
   private menuIds: string[] = [];
@@ -122,11 +120,6 @@ export class ViewController {
   private readonly asm: Target;
 
   constructor(readonly app: App) {
-    this.undo = new ViewUndo<UndoState>((e) => {
-      const t = this.target();
-      if (t && t.kind === e.kind) t.apply(e.s);
-      this.changed();
-    });
     this.part = this.partTarget();
     this.asm = this.asmTarget();
     app.store.on((r) => {
@@ -134,10 +127,6 @@ export class ViewController {
       this.partState = VS.emptyView();
       this.partSel.clear();
       this.altHidden = [];
-      if (this.lastKind === "part") this.undo.clear();
-    });
-    app.asm.store.on((r) => {
-      if (r === "load" && this.lastKind === "assembly") this.undo.clear();
     });
     app.asm.viewing.viewOp = (label, next) => app.env === "assembly" && this.op(label, next);
   }
@@ -146,10 +135,6 @@ export class ViewController {
   target(): Target | null {
     const app = this.app;
     const t = app.env === "assembly" ? this.asm : app.env === "part" && app.mode === "model" ? this.part : null;
-    if (t && t.kind !== this.lastKind) {
-      if (this.lastKind) this.undo.clear();
-      this.lastKind = t.kind;
-    }
     return t;
   }
 
@@ -189,7 +174,7 @@ export class ViewController {
         this.changed();
       },
       itemOfBody: (bi) => (bi >= 0 && bi < this.shownBodies().length ? `b${bi}` : undefined),
-      docDepth: () => this.app.store.depth,
+      history: () => this.app.store.history,
     };
   }
 
@@ -263,14 +248,14 @@ export class ViewController {
       selection: () => [...env.selected],
       select: (ids) => env.select(ids),
       itemOfBody: (bi) => env.bodyMap[bi]?.comp,
-      docDepth: () => env.store.depth,
+      history: () => env.store.history,
     };
   }
 
   // ------------------------------------------------------------ operations ---
 
   /** Applies a display change as one view undo step. Returns false outside the 3D model / assembly. */
-  op(label: string, next: (s: VS.ViewSt, all: string[]) => VS.ViewSt): boolean {
+  op(label: string, next: (s: VS.ViewSt, all: string[]) => VS.ViewSt, coalesce?: string): boolean {
     const t = this.target();
     if (!t) return false;
     const before = t.state();
@@ -278,34 +263,14 @@ export class ViewController {
     if (VS.sameView(before, after)) return true;
     this.restoreAlt(false);
     t.apply(after);
-    this.undo.push(label, { kind: t.kind, s: before }, { kind: t.kind, s: after }, t.docDepth());
+    // applied to its own document's display even when undone from the drawing environment
+    const apply = (s: VS.ViewSt) => {
+      t.apply(s);
+      this.changed();
+    };
+    t.history().add(label, statePatch("view", before, after, apply), coalesce);
     this.changed();
     return true;
-  }
-
-  /** Ctrl+Z: undoes a view step when it is newer than the last document edit (viewer mode: view steps only). */
-  undoStep(): boolean {
-    const t = this.target();
-    if (!t) return false;
-    const viewer = this.app.viewer.active;
-    if (this.undo.wantsUndo(t.docDepth(), viewer)) {
-      const l = this.undo.undo();
-      if (l) this.app.status(`元に戻す: ${l}`);
-      return true;
-    }
-    return viewer;
-  }
-
-  redoStep(): boolean {
-    const t = this.target();
-    if (!t) return false;
-    const viewer = this.app.viewer.active;
-    if (this.undo.wantsRedo(t.docDepth(), viewer)) {
-      const l = this.undo.redo();
-      if (l) this.app.status(`やり直し: ${l}`);
-      return true;
-    }
-    return viewer;
   }
 
   selection(): string[] {

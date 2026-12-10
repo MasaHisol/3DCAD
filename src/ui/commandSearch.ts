@@ -1,5 +1,5 @@
 import type { App } from "../app";
-import { searchOnlyCommands } from "../commands/registry";
+import { runCommand, searchOnlyCommands } from "../commands/registry";
 import { h, iconEl } from "./dom";
 
 interface Entry {
@@ -15,7 +15,7 @@ export function openCommandSearch(app: App) {
   document.querySelector(".cmd-search-back")?.remove();
   const entries: Entry[] = [
     ...app.ribbon.allCommands().map((c) => ({ label: c.label, where: c.tab, icon: c.icon, shortcut: c.shortcut, run: c.action })),
-    ...searchOnlyCommands().map((d) => ({ label: d.dynamicLabel?.(app) ?? d.label, where: d.where ?? "", icon: d.icon, shortcut: d.shortcut, run: () => d.run(app) })),
+    ...searchOnlyCommands().map((d) => ({ label: d.dynamicLabel?.(app) ?? d.label, where: d.where ?? "", icon: d.icon, shortcut: d.shortcut, run: () => runCommand(app, d) })),
   ];
   const input = h("input", { class: "cmd-input", placeholder: "コマンドを検索 (例: 押し出し、fillet、DXF)…", spellcheck: "false" });
   const list = h("div", { class: "cmd-list", role: "listbox" });

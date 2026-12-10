@@ -9,7 +9,7 @@ import type { MenuItem } from "../../ui/dom";
  */
 export type CommandEnv = "part" | "sketch" | "assembly" | "drawing";
 
-/** How the command records its effect for undo (a hint for R3; nothing reads it at run time yet). */
+/** How the command records its effect for undo (checked in development builds by runCommand, core/history.ts undoHintViolation). */
 export type UndoHint =
   /** an interactive command that commits one document edit on OK (feature / annotation commands) */
   | "command"

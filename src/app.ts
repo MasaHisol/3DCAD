@@ -34,6 +34,8 @@ import * as environments from "./app/environments";
 import * as documentIO from "./app/documentIO";
 import * as recovery from "./app/recovery";
 import * as settings from "./app/settings";
+import * as history from "./app/history";
+import type { Store } from "./core/store";
 export { loadSketchEditor } from "./app/partEnv";
 export { IMPORT_EXTS } from "./app/documentIO";
 
@@ -279,29 +281,14 @@ export class App {
 
   // ------------------------------------------------------------- editing ---
 
-  undo() {
-    if (this.env !== "drawing" && this.viewCtx.undoStep()) return;
-    if (this.env === "drawing") return void (this.drawing.store.canUndo() && this.drawing.store.undo());
-    if (this.env === "assembly") {
-      this.cancelAsmCommand();
-      this.asm.store.undo();
-      return;
-    }
-    if (this.command) this.finishCommand(this.command, false);
-    this.store.undo();
+  /** Store whose history Ctrl+Z works on (per-document histories, see core/history.ts). */
+  get activeStore(): Store<unknown> {
+    return (this.env === "drawing" ? this.drawing.store : this.env === "assembly" ? this.asm.store : this.store) as Store<unknown>;
   }
 
-  redo() {
-    if (this.env !== "drawing" && this.viewCtx.redoStep()) return;
-    if (this.env === "drawing") return void this.drawing.store.redo();
-    if (this.env === "assembly") {
-      this.cancelAsmCommand();
-      this.asm.store.redo();
-      return;
-    }
-    if (this.command) this.finishCommand(this.command, false);
-    this.store.redo();
-  }
+  undo() { return history.undo(this); }
+
+  redo() { return history.redo(this); }
 
   // ------------------------------------------------------------ assembly ---
 

@@ -3,7 +3,7 @@
 // saved views with colours, and the BOM's wire / pipe rows.
 import { describe, expect, it } from "vitest";
 import * as VS from "../src/core/viewState";
-import { ViewUndo } from "../src/core/viewUndo";
+import { History, statePatch } from "../src/core/history";
 import { buildTree, filterTree, nodeItems } from "../src/core/viewTree";
 import { nearestAxis, viewMenuSpec, type MenuContext } from "../src/ui/viewContextMenu";
 import { routeBomRows } from "../src/assembly/bom";
@@ -114,42 +114,31 @@ describe("view state", () => {
   });
 });
 
-describe("view undo stack", () => {
+describe("view steps in the document history", () => {
   it("undo / redo apply the before / after states", () => {
     let cur = VS.emptyView();
-    const u = new ViewUndo<VS.ViewSt>((s) => (cur = s));
+    const u = new History();
+    const set = (s: VS.ViewSt) => (cur = s);
     const s1 = VS.hideItems(cur, ["a"]);
-    u.push("非表示", cur, s1);
+    u.add("非表示", statePatch("view", cur, s1, set));
     cur = s1;
     const s2 = VS.isolateItems(cur, ["a", "b", "c"], ["c"]);
-    u.push("分離", cur, s2);
+    u.add("分離", statePatch("view", cur, s2, set));
     cur = s2;
-    expect(u.undo()).toBe("分離");
+    expect(u.undo()?.label).toBe("分離");
     expect(cur.hidden).toEqual(["a"]);
-    expect(u.undo()).toBe("非表示");
+    expect(u.undo()?.label).toBe("非表示");
     expect(cur.hidden).toEqual([]);
     expect(u.undo()).toBeNull();
-    expect(u.redo()).toBe("非表示");
+    expect(u.redo()?.label).toBe("非表示");
     expect(cur.hidden).toEqual(["a"]);
-    u.push("表示", cur, VS.emptyView()); // a new step clears the redo stack
+    u.add("表示", statePatch("view", cur, VS.emptyView(), set)); // a new step clears the redo stack
     expect(u.canRedo()).toBe(false);
   });
 
-  it("interleaves with the document history in the editing mode, view-only in the viewer", () => {
-    const u = new ViewUndo<number>(() => {});
-    // doc edit A (depth 1), view step V (made at depth 1), doc edit B (depth 2)
-    u.push("V", 0, 1, 1);
-    expect(u.wantsUndo(2, false)).toBe(false); // B is newer: the document undoes first
-    expect(u.wantsUndo(1, false)).toBe(true); // after undoing B: V
-    expect(u.wantsUndo(2, true)).toBe(true); // viewer mode: always the view stack
-    u.undo();
-    expect(u.wantsRedo(0, false)).toBe(false); // redo A first
-    expect(u.wantsRedo(1, false)).toBe(true);
-  });
-
-  it("keeps at most `limit` steps", () => {
-    const u = new ViewUndo<number>(() => {}, 3);
-    for (let i = 0; i < 5; i++) u.push(String(i), i, i + 1);
+  it("keeps at most `maxEntries` steps", () => {
+    const u = new History({ maxEntries: 3 });
+    for (let i = 0; i < 5; i++) u.add(String(i), statePatch("view", i, i + 1, () => {}));
     expect(u.size).toBe(3);
   });
 });

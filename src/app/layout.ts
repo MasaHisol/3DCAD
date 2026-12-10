@@ -335,9 +335,10 @@ export function refreshUI(app: App) {
     app.statusDof.textContent = t.text;
     app.statusDof.className = "st-dof " + t.cls;
   } else if (app.mode !== "sketch") app.statusDof.textContent = "";
-  const st = app.asmDoc ? app.asm.store : app.store;
-  (document.getElementById("qat-undo") as HTMLButtonElement | null)?.toggleAttribute("disabled", !st.canUndo());
-  (document.getElementById("qat-redo") as HTMLButtonElement | null)?.toggleAttribute("disabled", !st.canRedo());
+  const st = app.activeStore;
+  const vo = app.viewer.active;
+  (document.getElementById("qat-undo") as HTMLButtonElement | null)?.toggleAttribute("disabled", !st.canUndo(vo));
+  (document.getElementById("qat-redo") as HTMLButtonElement | null)?.toggleAttribute("disabled", !st.canRedo(vo));
   app.browser.render();
   app.ribbon.refresh();
   app.timeline?.render();
