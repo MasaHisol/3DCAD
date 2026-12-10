@@ -1,22 +1,116 @@
 name: CI
 
+# Stage 2.5 M3: typecheck / unit tests / build on 3 OSes, full e2e on Linux,
+# smoke e2e on Windows and macOS, performance & size record, dependency audit.
+# The final job is still called "build" so an existing branch-protection rule
+# requiring the "build" check keeps working (it now means "all CI jobs passed").
 on:
   push:
     branches: ['**']
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 22
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Install Playwright Chromium
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install chromium
+          fi
+      - name: e2e (full suite)
+        if: runner.os == 'Linux'
+        run: npm run e2e
+      - name: e2e (smoke)
+        if: runner.os != 'Linux'
+        run: npm run e2e:smoke
+
+  perf:
+    name: perf & size
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - name: Measure and check budgets (perf-budget.json)
+        run: node scripts/perf-report.mjs --out=perf-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-report
+          path: perf-report.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Runtime dependencies (fails on high / critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: All dependencies incl. dev (report only; Vite bundles some of them)
+        run: |
+          npm audit --audit-level=high > audit-all.txt 2>&1 && status=0 || status=$?
+          cat audit-all.txt
+          {
+            echo "## npm audit (all dependencies, informational)"
+            echo '```'
+            tail -n 40 audit-all.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then echo "::warning::npm audit reports high/critical issues in devDependencies (see job summary)"; fi
+
+  build:
+    # Aggregate gate; keeps the historical check name "build".
+    name: build
+    if: always()
+    needs: [test, perf, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All CI jobs passed
+        run: |
+          echo "test=${{ needs.test.result }} perf=${{ needs.perf.result }} audit=${{ needs.audit.result }}"
+          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.perf.result }}" = success ] && [ "${{ needs.audit.result }}" = success ]
