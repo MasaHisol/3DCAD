@@ -7,10 +7,12 @@
 // A justified exception carries `// lint-allow-any: <reason>` on the same or the
 // previous line. Comments and string / template literals are ignored.
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 
 const ROOTS = ["src", "tests"];
-const root = new URL("..", import.meta.url).pathname;
+// fileURLToPath, not .pathname: on Windows .pathname gives "/D:/..." which breaks path joins
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
