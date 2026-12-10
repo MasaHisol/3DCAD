@@ -12,8 +12,7 @@ import { preciseProps } from "../kernel/exchange";
 import type { ClearancePair, DistanceResult, HoleInfo, MeasureOp, MeasureTarget, PropsResult, ThicknessResult } from "./types";
 
 type Shape = R.AnyShape;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const oc = () => R.getOC() as any;
+const oc = () => R.getOC();
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -214,7 +213,7 @@ function segmentInside(solid: Shape, p: Vec3, q: Vec3): [number, number][] {
   const L = dist(p, q);
   const dir = mul(sub(q, p), 1 / L);
   const out: [number, number][] = [];
-  const com = new O.BRepAlgoAPI_Common((solid as unknown as { wrapped: unknown }).wrapped, (edge as unknown as { wrapped: unknown }).wrapped, new O.Message_ProgressRange());
+  const com = new O.BRepAlgoAPI_Common(solid.wrapped, edge.wrapped, new O.Message_ProgressRange());
   try {
     const res = R.cast(com.Shape()) as unknown as { edges?: R.Edge[] };
     for (const e of res.edges ?? []) {
@@ -398,8 +397,8 @@ function itemProps(ctx: MeasureCtx, t: MeasureTarget, density?: number): PropsRe
     if (inf.axis) it.radius = inf.axis.radius;
     if (inf.type === "SPHERE") {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        it.radius = ((f as any)._geomAdaptor().Sphere() as { Radius(): number }).Radius();
+        // same adaptor as replicad's protected Face._geomAdaptor()
+        it.radius = new (oc().BRepAdaptor_Surface)(f.wrapped, false).Sphere().Radius();
       } catch {
         /* ignore */
       }

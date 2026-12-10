@@ -1,5 +1,4 @@
 /// <reference types="node" />
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Extended kernel (段階 1.5 #1): IGES / XCAF STEP / ShapeFix through the full
 // opencascade.js build, HLR projection and precise mass properties.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -152,8 +151,8 @@ describe("extended kernel", { timeout: 120000 }, () => {
   });
 
   it("heals a broken box with ShapeFix_Shape", async () => {
-    const OC = R.getOC() as any;
-    const sq = (pts: [number, number, number][]) => new OC.BRepBuilderAPI_MakeFace((R.makePolygon(pts as never) as unknown as { wrapped: unknown }).wrapped).Face();
+    const OC = R.getOC();
+    const sq = (pts: [number, number, number][]) => new OC.BRepBuilderAPI_MakeFace(R.makePolygon(pts).wrapped).Face();
     const g = 0.004;
     const faces = [
       sq([[0, 0, 0], [0, 10, 0], [10, 10, 0], [10, 0, 0]]),
@@ -164,7 +163,7 @@ describe("extended kernel", { timeout: 120000 }, () => {
       sq([[10, 0, 0], [10, 0, 10], [10, 10, 10], [10, 10, 0]]),
       sq([[3, 3, 0], [3.001, 3, 0], [3.001, 3.01, 0], [3, 3.01, 0]]),
     ];
-    const comp = R.makeCompound(faces.map((f) => R.cast(f as never)) as never) as unknown as { wrapped: unknown };
+    const comp = R.makeCompound(faces.map((f) => R.cast(f)));
     const h = (await healShapeNative(comp.wrapped, 0.01))!;
     expect(h.report.native).toBe(true);
     expect(h.report.tinyFaces).toBe(1);
@@ -225,7 +224,7 @@ describe("HLR projection", { timeout: 60000 }, () => {
 });
 
 describe("mass properties on rational B-spline faces", { timeout: 60000 }, () => {
-  const nurbs = (make: (oc: any) => any) => fromBrep(X.writeBrep(new X.oc.BRepBuilderAPI_NurbsConvert_2(make(X.oc), true).Shape()));
+  const nurbs = (make: (oc: ExtKernel["oc"]) => ReturnType<ExtKernel["readBrep"]>) => fromBrep(X.writeBrep(new X.oc.BRepBuilderAPI_NurbsConvert_2(make(X.oc), true).Shape()));
 
   it("NURBS sphere and torus within 1e-5 relative", () => {
     const cases = [

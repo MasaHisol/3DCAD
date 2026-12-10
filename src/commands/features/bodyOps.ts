@@ -125,7 +125,7 @@ export class FrameCommand extends FeatureCommand<FrameFeature> {
     if (!withLines.length) toast("線分を含むスケッチがありません。骨組みの線をスケッチしてください", "warn");
     app.status("骨組みのスケッチと鋼材の断面を選択");
   }
-  protected update(fn: (f: FrameFeature) => void) {
+  protected override update(fn: (f: FrameFeature) => void) {
     super.update(fn);
     this.renderList?.();
   }
@@ -229,7 +229,7 @@ export class ThickenCommand extends FeatureCommand<ThickenFeature> {
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.sync();
   }

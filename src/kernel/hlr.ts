@@ -4,9 +4,9 @@
 // sharp edges, smooth (G1) edges between faces, sewn (G2+) edges and
 // outlines (silhouettes). Coordinates are in the view plane: x along `xAxis`,
 // y along dir × xAxis, the viewer looks against `dir` (as in drawView).
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import * as R from "replicad";
+import type { TopoDS_Edge, TopoDS_Shape } from "replicad-opencascadejs";
 import type { Vec3 } from "../core/types";
 
 export type Polyline2 = [number, number][];
@@ -34,14 +34,14 @@ export interface HlrView {
   deflection?: number;
 }
 
-const oc = () => R.getOC() as any;
+const oc = () => R.getOC();
 
-function edgesOf(shape: any): any[] {
+function edgesOf(shape: TopoDS_Shape | null): TopoDS_Edge[] {
   if (!shape || shape.IsNull()) return [];
   return [...R.iterTopo(shape, "edge")];
 }
 
-function polyline(edge: any, deflection: number): Polyline2 {
+function polyline(edge: TopoDS_Shape, deflection: number): Polyline2 {
   const O = oc();
   const e = O.TopoDS.Edge(edge);
   O.BRepLib.BuildCurves3d(e);
@@ -76,9 +76,9 @@ export function hlrProject(shapes: R.AnyShape[], view: HlrView): HlrResult {
   const empty = (): HlrLines => ({ sharp: [], smooth: [], sewn: [], outline: [] });
   if (!shapes.length) return { visible: empty(), hidden: empty(), bounds: [0, 0, 0, 0] };
   const shape = shapes.length === 1 ? shapes[0] : (R.makeCompound(shapes as never) as unknown as R.AnyShape);
-  const raw = (shape as any).wrapped;
+  const raw = shape.wrapped;
   // model size -> default deflection
-  const bb = (shape as any).boundingBox?.bounds as [Vec3, Vec3] | undefined;
+  const bb = shape.boundingBox?.bounds as [Vec3, Vec3] | undefined;
   const diag = bb ? Math.hypot(bb[1][0] - bb[0][0], bb[1][1] - bb[0][1], bb[1][2] - bb[0][2]) : 100;
   const defl = view.deflection ?? Math.max(1e-4, diag * 1e-3);
 
@@ -89,10 +89,10 @@ export function hlrProject(shapes: R.AnyShape[], view: HlrView): HlrResult {
   algo.Update();
   algo.Hide();
   const h = new O.HLRBRep_HLRToShape(algo);
-  const lines = (pick: Record<keyof HlrLines, () => any>): HlrLines => {
+  const lines = (pick: Record<keyof HlrLines, () => TopoDS_Shape>): HlrLines => {
     const out = empty();
     for (const k of Object.keys(pick) as (keyof HlrLines)[]) {
-      let s: any = null;
+      let s: TopoDS_Shape | null = null;
       try {
         s = pick[k]();
       } catch {

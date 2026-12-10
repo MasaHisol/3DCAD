@@ -280,7 +280,7 @@ class SurfPatchCommand extends FeatureCommand<SurfPatchFeature> {
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.sync();
   }
@@ -320,7 +320,7 @@ abstract class OneSurfaceCommand<F extends SurfTrimFeature | SurfOffsetFeature> 
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.sync();
   }
@@ -357,7 +357,7 @@ class SurfTrimCommand extends OneSurfaceCommand<SurfTrimFeature> {
     this.sync();
     app.status("トリムするサーフェスをクリックし、ツール (平面・スケッチ・サーフェス) を選択");
   }
-  protected onSurfacePicked(id: string) {
+  protected override onSurfacePicked(id: string) {
     if (this.pickTool && id !== this.feature.surface) {
       this.setTool(`sf:${id}`);
       this.toolSel.value = `sf:${id}`;
@@ -370,7 +370,7 @@ class SurfTrimCommand extends OneSurfaceCommand<SurfTrimFeature> {
     this.update((x) => (x.tool = t));
     this.sync();
   }
-  protected sync() {
+  protected override sync() {
     const t = this.feature.tool;
     this.app.vp.setSelection(surfacePicks(this.app, [this.feature.surface, ...(t.kind === "surface" ? [t.id] : [])]));
   }
@@ -463,7 +463,7 @@ class SurfStitchCommand extends FeatureCommand<SurfStitchFeature> {
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.sync();
   }

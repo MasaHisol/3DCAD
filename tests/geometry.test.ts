@@ -45,8 +45,8 @@ describe("geometry engine", () => {
     expect(b.faceRanges.reduce((s, v, i) => (i % 2 ? s + v : s), 0)).toBe(b.indices.length);
 
     // change the length: the fillet edge reference should follow
-    feats[0] = { ...(feats[0] as any), regions: [rect(50, 20)] };
-    feats[2] = { ...(feats[2] as any), edges: [{ ...r.updatedRefs.f1.edges![0], mid: [40, 20, 5] }] };
+    feats[0] = { ...(feats[0] as Extract<RFeature, { type: "extrude" }>), regions: [rect(50, 20)] };
+    feats[2] = { ...(feats[2] as Extract<RFeature, { type: "fillet" }>), edges: [{ ...r.updatedRefs.f1.edges![0], mid: [40, 20, 5] }] };
     const r2 = await eng.rebuild(feats);
     expect(r2.errors).toEqual({});
     expect(r2.updatedRefs.f1.edges![0].mid[0]).toBeCloseTo(50, 3);

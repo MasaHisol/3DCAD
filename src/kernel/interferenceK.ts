@@ -29,7 +29,7 @@ export interface InterferenceExHit {
   mesh?: { positions: Float32Array; indices: Uint32Array };
 }
 
-const oc = () => R.getOC() as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const oc = () => R.getOC();
 
 function bounds(s: Shape): [Vec3, Vec3] {
   return s.boundingBox.bounds as [Vec3, Vec3];

@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lint": "node scripts/lint-types.mjs",
     "e2e": "node scripts/e2e.mjs && node scripts/e2e-recovery.mjs && node scripts/e2e-formats.mjs && node scripts/e2e-naming.mjs && node scripts/e2e-rebuild.mjs && node scripts/e2e-measure.mjs && node scripts/e2e-viewer.mjs && node scripts/e2e-asmview.mjs && node scripts/e2e-view.mjs && node scripts/e2e-viewctx.mjs && node scripts/e2e-undo.mjs",
     "e2e:undo": "node scripts/e2e-undo.mjs",
     "e2e:viewctx": "node scripts/e2e-viewctx.mjs",

@@ -1,5 +1,4 @@
 /// <reference types="node" />
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import opencascade from "replicad-opencascadejs";
@@ -83,8 +82,8 @@ describe("STEP names, colours and structure", { timeout: 60000 }, () => {
 
 describe("shape healing", { timeout: 60000 }, () => {
   it("sews a box with a gap, a reversed face and a tiny sliver into a valid solid", () => {
-    const OC = R.getOC() as any;
-    const sq = (pts: [number, number, number][]) => new OC.BRepBuilderAPI_MakeFace((R.makePolygon(pts as never) as unknown as { wrapped: unknown }).wrapped).Face();
+    const OC = R.getOC();
+    const sq = (pts: [number, number, number][]) => new OC.BRepBuilderAPI_MakeFace(R.makePolygon(pts).wrapped).Face();
     const g = 0.004; // gap left by the "exporter"
     const faces = [
       sq([[0, 0, 0], [0, 10, 0], [10, 10, 0], [10, 0, 0]]),
@@ -97,7 +96,7 @@ describe("shape healing", { timeout: 60000 }, () => {
       // tiny sliver face (area 1e-5 mm²)
       sq([[3, 3, 0], [3.001, 3, 0], [3.001, 3.01, 0], [3, 3.01, 0]]),
     ];
-    const comp = R.makeCompound(faces.map((f) => R.cast(f as never)) as never) as unknown as { wrapped: unknown };
+    const comp = R.makeCompound(faces.map((f) => R.cast(f)));
     const { shapes, report } = healShape(comp.wrapped, 0.01);
     expect(report.tinyFaces).toBe(1);
     expect(report.freeEdgesBefore).toBeGreaterThan(0);

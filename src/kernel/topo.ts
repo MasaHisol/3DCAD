@@ -10,31 +10,29 @@
 // Any failure (binding missing in a kernel build) falls back to replicad.
 
 import * as R from "replicad";
+import type { OpenCascadeInstance, TopoDS_Shape } from "replicad-opencascadejs";
 
 type Kind = "face" | "edge";
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
 
 const HASH_MAX = 2147483647;
 
 /** Set of TopoDS shapes with IsSame semantics, numbered in insertion order. */
 class ShapeIndex {
-  private buckets = new Map<number, { s: Any; i: number }[]>();
+  private buckets = new Map<number, { s: TopoDS_Shape; i: number }[]>();
   size = 0;
-  constructor(private oc: Any) {}
-  private hash(s: Any): number {
+  constructor(private oc: OpenCascadeInstance) {}
+  private hash(s: TopoDS_Shape): number {
     return this.oc.ReplicadShapeHasher.HashCode(s, HASH_MAX);
   }
   /** Index of `s`, or -1. */
-  find(s: Any): number {
+  find(s: TopoDS_Shape): number {
     const l = this.buckets.get(this.hash(s));
     if (!l) return -1;
     for (const x of l) if (x.s.IsSame(s)) return x.i;
     return -1;
   }
   /** [index, isNew] */
-  add(s: Any): [number, boolean] {
+  add(s: TopoDS_Shape): [number, boolean] {
     const h = this.hash(s);
     let l = this.buckets.get(h);
     if (!l) this.buckets.set(h, (l = []));
@@ -48,7 +46,7 @@ class ShapeIndex {
   }
 }
 
-function explore(oc: Any, shape: Any, kind: Kind, onNew: (item: Any, index: number) => void): ShapeIndex {
+function explore(oc: OpenCascadeInstance, shape: TopoDS_Shape, kind: Kind, onNew: (item: TopoDS_Shape, index: number) => void): ShapeIndex {
   const index = new ShapeIndex(oc);
   const E = oc.TopAbs_ShapeEnum;
   const ex = new oc.TopExp_Explorer(shape, kind === "face" ? E.TopAbs_FACE : E.TopAbs_EDGE, E.TopAbs_SHAPE);
@@ -69,11 +67,10 @@ function explore(oc: Any, shape: Any, kind: Kind, onNew: (item: Any, index: numb
 }
 
 /** Sub-shapes of `shape` in replicad order, wrapped (faces / edges). */
-function subShapes(shape: Any, kind: Kind): unknown[] {
-  const oc: Any = R.getOC();
+function subShapes(shape: TopoDS_Shape, kind: Kind): unknown[] {
+  const oc = R.getOC();
   const out: unknown[] = [];
-  const W: Any = kind === "face" ? R.Face : R.Edge;
-  explore(oc, shape, kind, (item) => out.push(new W(kind === "face" ? oc.TopoDS.Face(item) : oc.TopoDS.Edge(item)))).dispose();
+  explore(oc, shape, kind, (item) => out.push(kind === "face" ? new R.Face(oc.TopoDS.Face(item)) : new R.Edge(oc.TopoDS.Edge(item)))).dispose();
   return out;
 }
 
@@ -84,11 +81,11 @@ function subShapes(shape: Any, kind: Kind): unknown[] {
 export function edgeFaceTable(shape: R.Shape3D): number[][] | null {
   let edges: ShapeIndex | null = null, faces: ShapeIndex | null = null;
   try {
-    const oc: Any = R.getOC();
+    const oc = R.getOC();
     const E = oc.TopAbs_ShapeEnum;
-    const ed = (edges = explore(oc, (shape as Any).wrapped, "edge", () => {}));
+    const ed = (edges = explore(oc, shape.wrapped, "edge", () => {}));
     const table: number[][] = Array.from({ length: ed.size }, () => []);
-    faces = explore(oc, (shape as Any).wrapped, "face", (face, fi) => {
+    faces = explore(oc, shape.wrapped, "face", (face, fi) => {
       const ee = new oc.TopExp_Explorer(face, E.TopAbs_EDGE, E.TopAbs_SHAPE);
       try {
         for (; ee.More(); ee.Next()) {
@@ -116,7 +113,7 @@ let installed = false;
 export function installFastTopology(): void {
   if (installed) return;
   installed = true;
-  const proto = (R as Any).Shape?.prototype;
+  const proto: object | undefined = R.Shape?.prototype;
   if (!proto) return;
   const orig = {
     faces: Object.getOwnPropertyDescriptor(proto, "faces")?.get,
@@ -127,7 +124,7 @@ export function installFastTopology(): void {
   const def = (kind: Kind) =>
     Object.defineProperty(proto, kind === "face" ? "faces" : "edges", {
       configurable: true,
-      get(this: Any) {
+      get(this: R.AnyShape) {
         if (!broken)
           try {
             return subShapes(this.wrapped, kind);

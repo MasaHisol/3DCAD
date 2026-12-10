@@ -525,7 +525,7 @@ export class ThicknessCommand extends MeasureBase {
     if (!ref) return null;
     return saveNote(this.app, { kind: "thickness", value: q.value, refs: [ref], points: [q.pick.point] }, ask);
   }
-  protected close() {
+  protected override close() {
     layer(this.app).showThickness(null);
     super.close();
   }
@@ -603,7 +603,7 @@ export class ClearanceCommand extends MeasureBase {
     }
     return saveNote(this.app, { kind: "clearance", name, value: x.distance, refs: [], bodies: [x.a, x.b], points: [x.pa, x.pb] }, ask);
   }
-  protected close() {
+  protected override close() {
     if (this.app.env === "part") this.app.vp.setBodyHighlight(new Set());
     super.close();
   }
@@ -712,7 +712,7 @@ export class NotesPanelCommand extends MeasureBase {
     await layer(this.app).reresolve();
     toast("測定注記の参照を修復しました", "ok");
   }
-  protected close() {
+  protected override close() {
     layer(this.app).onChange = null;
     super.close();
   }

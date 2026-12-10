@@ -40,6 +40,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: lint (no explicit any, M1)
+        run: npm run lint
       - run: npm test
       - run: npm run build
       - name: Install Playwright Chromium

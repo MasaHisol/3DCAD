@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluate, references } from "../src/core/expr";
 import { evaluateParams } from "../src/core/params";
-import type { Parameter, SkEntity, SkConstraint, SkDimension } from "../src/core/types";
+import type { Parameter, SkEntity, SkPoint, SkConstraint, SkDimension } from "../src/core/types";
 import { solve } from "../src/sketch/solver";
 import { findRegions, defaultProfiles } from "../src/sketch/profiles";
 
@@ -63,7 +63,7 @@ describe("sketch solver", () => {
     const res = solve({ entities: e, constraints: c, dimensions: dims, dimValues: new Map([["D1", 40], ["D2", 25]]) });
     expect(res.ok).toBe(true);
     expect(res.dof).toBe(0);
-    const p3 = e.find((x) => x.id === "p3") as any;
+    const p3 = e.find((x): x is SkPoint => x.id === "p3" && x.type === "point")!;
     expect(p3.x).toBeCloseTo(40, 6);
     expect(p3.y).toBeCloseTo(25, 6);
   });
@@ -88,7 +88,7 @@ describe("sketch solver", () => {
     const d: SkDimension[] = [{ id: "D", type: "diameter", refs: ["C"], param: "x", pos: [0, 0] }];
     const res = solve({ entities: e, constraints: c, dimensions: d, dimValues: new Map([["D", 20]]) });
     expect(res.ok).toBe(true);
-    expect((e[2] as any).y).toBeCloseTo(10, 5);
+    expect((e[2] as SkPoint).y).toBeCloseTo(10, 5);
   });
 });
 

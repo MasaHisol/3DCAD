@@ -91,16 +91,16 @@ abstract class FeatureListCommand<F extends PatternFeature | MirrorFeature> exte
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     if (this.featPick) this.refreshCount();
   }
 
-  cancel() {
+  override cancel() {
     super.cancel();
     this.app.browserSelection.clear();
   }
-  ok() {
+  override ok() {
     super.ok();
     this.app.browserSelection.clear();
   }

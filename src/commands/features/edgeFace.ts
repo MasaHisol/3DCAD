@@ -87,7 +87,7 @@ abstract class TopoCommand<F extends FilletFeature | ChamferFeature | ShellFeatu
     this.pick.setCount(refs.length);
   }
 
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.syncHighlight();
   }
@@ -298,7 +298,7 @@ export class DraftCommand extends FeatureCommand<DraftFeature> {
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.sync();
   }

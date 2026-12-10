@@ -11,7 +11,9 @@
 // module could move to its own worker without API changes. When the loader is
 // not configured or fails (e.g. the asset is missing), `extKernel()` resolves
 // to null and callers use the TypeScript fallbacks of stage 1.
-/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// Types come from the full build's own declarations (type-only: nothing is bundled from here).
+import type { gp_Trsf, Handle_TDocStd_Document, OpenCascadeInstance as FullOC, TDataStd_Name, TDF_Attribute, TDF_Label, TopoDS_Shape, XCAFDoc_ColorTool } from "opencascade.js/dist/opencascade.full";
 
 export type Mat4 = number[];
 
@@ -43,7 +45,7 @@ export interface ExtHealResult {
   freeEdgesAfter: number;
 }
 
-type Loader = () => Promise<any>;
+type Loader = () => Promise<FullOC>;
 
 let loader: Loader | null = null;
 let pending: Promise<ExtKernel | null> | null = null;
@@ -105,9 +107,22 @@ function utf8(s: string): string {
   }
 }
 
+/**
+ * opencascade.js declares enum parameters as the whole enum object while its members are
+ * typed `{}`; this hands a member on with the parameter's type (the value is unchanged).
+ */
+function member<E extends object>(e: E, k: keyof E): E {
+  return e[k] as E;
+}
+
+const COLOR_TYPES = ["XCAFDoc_ColorSurf", "XCAFDoc_ColorGen"] as const;
+
+/** A label's name attribute comes back as the TDF_Attribute base class. */
+const isName = (a: TDF_Attribute): a is TDataStd_Name => typeof (a as Partial<TDataStd_Name>).Get === "function";
+
 export class ExtKernel {
   private seq = 0;
-  constructor(readonly oc: any) {
+  constructor(readonly oc: FullOC) {
     oc.Interface_Static.SetCVal("xstep.cascade.unit", "MM");
   }
 
@@ -120,7 +135,7 @@ export class ExtKernel {
 
   // ------------------------------------------------------------ BRep ---
 
-  readBrep(text: string): any {
+  readBrep(text: string): TopoDS_Shape {
     const O = this.oc;
     const f = this.file("brep");
     O.FS.writeFile(f, text);
@@ -133,7 +148,7 @@ export class ExtKernel {
     }
   }
 
-  writeBrep(shape: any): string {
+  writeBrep(shape: TopoDS_Shape): string {
     const O = this.oc;
     const f = this.file("brep");
     if (!O.BRepTools.Write_3(shape, f, this.progress())) throw new Error("BRep を書き出せませんでした");
@@ -144,10 +159,10 @@ export class ExtKernel {
     }
   }
 
-  private explore(shape: any, kind: string): any[] {
+  private explore(shape: TopoDS_Shape, kind: "TopAbs_FACE" | "TopAbs_SHELL" | "TopAbs_SOLID" | "TopAbs_WIRE"): TopoDS_Shape[] {
     const O = this.oc;
-    const out: any[] = [];
-    const ex = new O.TopExp_Explorer_2(shape, O.TopAbs_ShapeEnum[kind], O.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    const out: TopoDS_Shape[] = [];
+    const ex = new O.TopExp_Explorer_2(shape, member(O.TopAbs_ShapeEnum, kind), member(O.TopAbs_ShapeEnum, "TopAbs_SHAPE"));
     for (; ex.More(); ex.Next()) out.push(ex.Current());
     ex.delete();
     return out;
@@ -155,45 +170,45 @@ export class ExtKernel {
 
   // ------------------------------------------------------------ XCAF ---
 
-  private newDoc(): any {
+  private newDoc(): Handle_TDocStd_Document {
     const O = this.oc;
     const doc = new O.Handle_TDocStd_Document_2(new O.TDocStd_Document(new O.TCollection_ExtendedString_1()));
     O.XCAFApp_Application.GetApplication().get().InitDocument(new O.Handle_CDM_Document_2(doc.get()));
     return doc;
   }
 
-  private labelName(l: any): string {
+  private labelName(l: TDF_Label): string {
     const O = this.oc;
     const h = new O.Handle_TDF_Attribute_1();
     if (!l.FindAttribute_1(O.TDataStd_Name.GetID(), h) || h.IsNull()) return "";
     const attr = h.get();
-    if (typeof attr.Get !== "function") return "";
+    if (!isName(attr)) return "";
     return utf8(new O.TCollection_AsciiString_13(attr.Get(), 0).ToCString());
   }
 
-  private labelColor(ct: any, l: any): string | undefined {
+  private labelColor(ct: XCAFDoc_ColorTool, l: TDF_Label): string | undefined {
     const O = this.oc;
     const c = new O.Quantity_Color_1();
-    for (const t of [O.XCAFDoc_ColorType.XCAFDoc_ColorSurf, O.XCAFDoc_ColorType.XCAFDoc_ColorGen])
+    for (const t of COLOR_TYPES.map((k) => member(O.XCAFDoc_ColorType, k)))
       if (ct.GetColor_4(l, t, c)) return srgbHex(c.Red(), c.Green(), c.Blue());
     return undefined;
   }
 
-  private trsfMatrix(t: any): Mat4 {
+  private trsfMatrix(t: gp_Trsf): Mat4 {
     const m = IDENTITY.slice();
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) m[c * 4 + r] = t.Value(r + 1, c + 1);
     return m;
   }
 
   /** Walks the free shapes of an XCAF document into a tree with shared product shapes. */
-  private docTree(doc: any): XDoc {
+  private docTree(doc: Handle_TDocStd_Document): XDoc {
     const O = this.oc;
     const main = doc.get().Main();
     const st = O.XCAFDoc_DocumentTool.ShapeTool(main).get();
     const ct = O.XCAFDoc_DocumentTool.ColorTool(main).get();
     const shapes: string[] = [];
     const shapeOf = new Map<number, number>();
-    const productColor = (ref: any): string | undefined => {
+    const productColor = (ref: TDF_Label): string | undefined => {
       const own = this.labelColor(ct, ref);
       if (own) return own;
       // colour on the product's solids (sub-shape labels) or on the shape itself
@@ -205,11 +220,11 @@ export class ExtKernel {
         }
       const c = new O.Quantity_Color_1();
       const sh = O.XCAFDoc_ShapeTool.GetShape_2(ref);
-      for (const t of [O.XCAFDoc_ColorType.XCAFDoc_ColorSurf, O.XCAFDoc_ColorType.XCAFDoc_ColorGen])
+      for (const t of COLOR_TYPES.map((k) => member(O.XCAFDoc_ColorType, k)))
         if (ct.GetColor_7(sh, t, c)) return srgbHex(c.Red(), c.Green(), c.Blue());
       return undefined;
     };
-    const walk = (l: any, depth: number): XNode => {
+    const walk = (l: TDF_Label, depth: number): XNode => {
       let ref = l;
       const isRef = O.XCAFDoc_ShapeTool.IsReference(l);
       if (isRef) {
@@ -306,7 +321,7 @@ export class ExtKernel {
       O.TDataStd_Name.Set_1(l, new O.TCollection_ExtendedString_2(b.name, true));
       if (b.color) {
         const [r, g, bl] = linear(b.color);
-        ct.SetColor_2(l, new O.Quantity_Color_3(r, g, bl, O.Quantity_TypeOfColor.Quantity_TOC_RGB), O.XCAFDoc_ColorType.XCAFDoc_ColorSurf);
+        ct.SetColor_2(l, new O.Quantity_Color_3(r, g, bl, member(O.Quantity_TypeOfColor, "Quantity_TOC_RGB")), member(O.XCAFDoc_ColorType, "XCAFDoc_ColorSurf"));
       }
     }
     const w = new O.IGESCAFControl_Writer_1();
@@ -326,12 +341,12 @@ export class ExtKernel {
 
   // --------------------------------------------------------- healing ---
 
-  private area(shape: any): number {
+  private area(shape: TopoDS_Shape): number {
     const p = new this.oc.GProp_GProps_1();
     this.oc.BRepGProp.SurfaceProperties_1(shape, p, false, false);
     return p.Mass();
   }
-  private volume(shape: any): number {
+  private volume(shape: TopoDS_Shape): number {
     const p = new this.oc.GProp_GProps_1();
     this.oc.BRepGProp.VolumeProperties_1(shape, p, false, false, false);
     return p.Mass();
@@ -359,7 +374,7 @@ export class ExtKernel {
     }
     sew.Perform(this.progress());
     const freeEdgesAfter = sew.NbFreeEdges();
-    const fixShape = (s: any) => {
+    const fixShape = (s: TopoDS_Shape) => {
       const fx = new O.ShapeFix_Shape_2(s);
       fx.SetPrecision(tolerance * 0.1);
       fx.SetMaxTolerance(tolerance);

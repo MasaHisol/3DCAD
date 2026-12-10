@@ -277,7 +277,7 @@ export class MoveCommand extends FeatureCommand<MoveFeature> {
   captureBefore() {
     return this.featureId;
   }
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.sync();
   }

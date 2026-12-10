@@ -4,9 +4,10 @@
 // loops for the hatched area. Runs inside the geometry worker; no THREE.
 
 import * as R from "replicad";
+import type { gp_Circ } from "replicad-opencascadejs";
 import type { PlaneDef, Vec3 } from "../core/types";
 
-const oc = () => R.getOC() as any;
+const oc = () => R.getOC();
 
 export type P2 = [number, number];
 
@@ -124,9 +125,9 @@ export function sectionShapes(shapes: R.AnyShape[], plane: PlaneDef, deflection?
   const loopSource: number[] = [];
   let length = 0;
   shapes.forEach((shape, si) => {
-    const raw = (shape as any).wrapped ?? shape;
-    if (!raw || raw.IsNull?.()) return;
-    const bb = (shape as any).boundingBox?.bounds as [Vec3, Vec3] | undefined;
+    const raw = shape.wrapped;
+    if (!raw || raw.IsNull()) return;
+    const bb = shape.boundingBox?.bounds as [Vec3, Vec3] | undefined;
     const diag = bb ? Math.hypot(bb[1][0] - bb[0][0], bb[1][1] - bb[0][1], bb[1][2] - bb[0][2]) : 100;
     const defl = deflection ?? Math.max(1e-4, diag * 5e-4);
     const pln = new O.gp_Pln(new O.gp_Pnt(...plane.origin), new O.gp_Dir(...F.n));
@@ -163,10 +164,10 @@ export function sectionShapes(shapes: R.AnyShape[], plane: PlaneDef, deflection?
               pts.push(F.to2([p.X(), p.Y(), p.Z()]));
             }
             d.delete();
-            let circ: any = null;
+            let circ: gp_Circ | null = null;
             if (type === O.GeomAbs_CurveType.GeomAbs_Circle) circ = c.Circle();
             const ax = circ ? circ.Axis().Direction() : null;
-            if (circ && Math.abs(Math.abs(dot([ax.X(), ax.Y(), ax.Z()], F.n)) - 1) < 1e-7) {
+            if (circ && ax && Math.abs(Math.abs(dot([ax.X(), ax.Y(), ax.Z()], F.n)) - 1) < 1e-7) {
               const loc = circ.Location();
               const cc = F.to2([loc.X(), loc.Y(), loc.Z()]);
               const r = circ.Radius();

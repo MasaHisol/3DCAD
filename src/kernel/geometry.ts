@@ -1454,8 +1454,7 @@ export class GeometryEngine {
  * merge coplanar facets. (replicad's importSTL assumes a single shell.)
  */
 export function importStl(bytes: Uint8Array): Shape {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const oc = R.getOC() as any;
+  const oc = R.getOC();
   const name = `/stl_${Math.random().toString(36).slice(2)}.stl`;
   oc.FS.writeFile(name, bytes);
   try {
@@ -1822,7 +1821,7 @@ function shapeDiag(b: Shape): number {
 /** Removes a shape's stored triangulation so it can be meshed again at another (coarser) level. */
 function cleanTriangulation(b: Shape) {
   try {
-    const O = R.getOC() as any;
+    const O = R.getOC();
     O.BRepTools.Clean(b.wrapped, true);
   } catch {
     /* binding without Clean(S, force) */

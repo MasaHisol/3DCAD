@@ -186,7 +186,7 @@ export class FlangeCommand extends FeatureCommand<FlangeFeature> {
     this.pick.setCount(this.feature.edges.length, this.feature.edges.length ? `${this.feature.edges.length} 本のエッジ` : "エッジを選択");
   }
 
-  onRegen() {
+  override onRegen() {
     super.onRegen();
     this.syncHighlight();
   }

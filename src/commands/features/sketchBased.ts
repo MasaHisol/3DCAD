@@ -152,7 +152,7 @@ export class ExtrudeCommand extends FeatureCommand<ExtrudeFeature> {
     });
   }
 
-  cancel() {
+  override cancel() {
     super.cancel();
   }
 }

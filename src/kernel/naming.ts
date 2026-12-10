@@ -50,6 +50,9 @@ const unit = (a: Vec3): Vec3 => {
 const tuple = (v: R.Vector): Vec3 => v.toTuple() as Vec3;
 type OcXYZ = { X(): number; Y(): number; Z(): number };
 type OcAx = { Location(): OcXYZ; Direction(): OcXYZ };
+// gp_Cone / gp_Torus are bound at runtime but typed `unknown` in replicad-opencascadejs: narrow facades
+type OcCone = { Axis(): OcAx; Apex(): OcXYZ; SemiAngle(): number };
+type OcTorus = { Axis(): OcAx; MajorRadius(): number; MinorRadius(): number };
 const xyz = (p: OcXYZ): Vec3 => [p.X(), p.Y(), p.Z()];
 
 // ------------------------------------------------------ surface identity ---
@@ -82,8 +85,8 @@ function faceDesc(f: R.Face): SurfDesc {
   }
   const d: SurfDesc = { type, box, samples, center };
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const ad = (f as any)._geomAdaptor();
+    // same adaptor as replicad's protected Face._geomAdaptor()
+    const ad = new (R.getOC().BRepAdaptor_Surface)(f.wrapped, false);
     if (type === "PLANE") {
       const ax: OcAx = ad.Plane().Axis();
       d.dir = unit(xyz(ax.Direction()));
@@ -93,14 +96,14 @@ function faceDesc(f: R.Face): SurfDesc {
       const ax: OcAx = c.Axis();
       (d.dir = unit(xyz(ax.Direction()))), (d.at = xyz(ax.Location())), (d.r1 = c.Radius());
     } else if (type === "CONE") {
-      const c = ad.Cone();
+      const c = ad.Cone() as OcCone;
       const ax: OcAx = c.Axis();
       (d.dir = unit(xyz(ax.Direction()))), (d.at = xyz(c.Apex())), (d.r1 = c.SemiAngle());
     } else if (type === "SPHERE") {
       const s = ad.Sphere();
       (d.at = xyz(s.Location())), (d.r1 = s.Radius());
     } else if (type === "TORUS") {
-      const t = ad.Torus();
+      const t = ad.Torus() as OcTorus;
       const ax: OcAx = t.Axis();
       (d.dir = unit(xyz(ax.Direction()))), (d.at = xyz(ax.Location())), (d.r1 = t.MajorRadius()), (d.r2 = t.MinorRadius());
     }
