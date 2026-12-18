@@ -139,8 +139,10 @@ try {
   const mid = await openTimed(page, "mid", 150);
   check("mid assembly opens", mid.bodies >= 150, JSON.stringify(mid));
   await page.keyboard.press("Control+f");
+  // the search command is loaded lazily: type only once the search box has the focus
+  await page.waitForFunction(() => document.activeElement?.tagName === "INPUT", null, { timeout: 10000 }).catch(() => {});
   await page.keyboard.type("ピン:1");
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => window.cad.asm.selected.size > 0, null, { timeout: 5000 }).catch(() => {});
   const sel = await page.evaluate(() => window.cad.asm.selected.size);
   check("Ctrl+F search selects matching components in 3D", sel > 0 && sel < 150, `${sel} selected`);
   await page.evaluate(() => (document.activeElement.value = "", document.activeElement.dispatchEvent(new Event("input")), document.activeElement.blur()));
