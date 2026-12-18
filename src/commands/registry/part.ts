@@ -6,6 +6,7 @@ import { openRevisions } from "../../ui/revisionsUi";
 import { exportPmiCsv, openPmiList, togglePmi } from "../../mbd/commands";
 import { curvatureActive, toggleCurvature, toggleZebra } from "../surface";
 import { withViewer } from "./types";
+import { MARKUP_PANEL } from "./markup";
 import type { CommandDef, LayoutTab } from "./types";
 
 const PART = ["part"] as const;
@@ -179,6 +180,7 @@ export const PART_TABS_2: LayoutTab[] = [
       { title: "測定", items: ["measure", "measure-hole", "measure-pcd", { stack: ["measure-thickness", "measure-clearance", "measure-notes"] }] },
       { title: "解析", items: ["stress", "tolstack", "cam", "printcheck"] },
       { title: "プロパティ", items: ["iprops"] },
+      MARKUP_PANEL,
     ],
   },
   {

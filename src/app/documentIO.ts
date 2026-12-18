@@ -226,6 +226,7 @@ export async function openOrImport(app: App, f: File) {
 }
 
 export async function save(app: App, as = false) {
+  app.markup?.syncToDocs();
   if (app.asmDoc || app.asm.editingPart) {
     if (app.asm.editingPart) {
       const doc = structuredClone(app.store.doc);
@@ -264,6 +265,7 @@ export async function save(app: App, as = false) {
   download(name, JSON.stringify(app.store.doc, null, 1), "application/json");
   app.store.fileHandleName = name;
   app.store.dirty = false;
+  if (app.markup) app.markup.dirty = false;
   app.refreshUI();
   app.opLog.add({ kind: "info", id: "save", params: "part" });
   app.scheduleAutosave(0);

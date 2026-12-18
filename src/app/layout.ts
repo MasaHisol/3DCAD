@@ -21,6 +21,7 @@ import { openHelp, trackHoveredCommand } from "../help";
 import { DrawingEnv } from "../drawing/env";
 import { PmiLayer } from "../mbd/layer";
 import { MeasureLayer } from "../viewer/annotations";
+import { MarkupLayer } from "../markup/layer";
 import { editPmi } from "../mbd/commands";
 import { openLearningCenter, startLessonById } from "../learn/lazy";
 import { listenForLessons } from "../learn/textbookLink";
@@ -142,6 +143,7 @@ export function mount(app: App, root: HTMLElement) {
   });
   app.pmi = new PmiLayer(app);
   app.measure = new MeasureLayer(app);
+  app.markup = new MarkupLayer(app);
   app.pmi.onLabelDblClick = (id) => editPmi(app, id);
   app.loadSettings();
   app.timeline = new Timeline(vpEl, app);
@@ -344,6 +346,7 @@ export function refreshUI(app: App) {
   app.timeline?.render();
   app.pmi?.refresh();
   app.measure?.refresh();
+  app.markup?.refresh();
 }
 
 export function syncMaterial(app: App) {

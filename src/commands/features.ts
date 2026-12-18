@@ -1,6 +1,7 @@
 import type { App } from "../app";
 import { PMI_COMMANDS, startPmiCommand } from "../mbd/commands";
 import { MEASURE_COMMAND_INFO, makeMeasureCommand } from "../measure/ui";
+import { MARKUP_COMMAND_INFO, makeMarkupCommand } from "../markup/ui";
 import type { ChamferFeature, ExtrudeFeature, Feature, FilletFeature, HoleFeature, ThreadFeature, DraftFeature, SplitFeature, RibFeature, FrameFeature, CoilFeature, EmbossFeature, WeldFeature, ThickenFeature, SheetFaceFeature, FlangeFeature, LoftFeature, PushPullFeature, SweepFeature, MirrorFeature, MoveFeature, PatternFeature, PrimitiveFeature, RevolveFeature, ShellFeature, SkPoint, WorkPlaneFeature, WorkAxisFeature, WorkPointFeature } from "../core/types";
 import { toast } from "../ui/dom";
 import { PrintCheckCommand } from "../analysis/printui";
@@ -135,6 +136,7 @@ export function buildCommands(app: App): CommandRegistry {
         return new PrintCheckCommand(app);
     }
     if (id in MEASURE_COMMAND_INFO) return makeMeasureCommand(app, id);
+    if (id in MARKUP_COMMAND_INFO) return makeMarkupCommand(app, id);
     if (id in PMI_COMMANDS) return startPmiCommand(app, id);
     if (id in SURFACE_COMMAND_INFO) return makeSurfaceCommand(app, id, f);
     return null;
@@ -164,7 +166,7 @@ export function buildCommands(app: App): CommandRegistry {
       }
       const cmd = make(id, null);
       if (!cmd) return;
-      if (!id.startsWith("measure") && id !== "sketch") app.lastCommand = id;
+      if (!id.startsWith("measure") && !id.startsWith("markup") && id !== "sketch") app.lastCommand = id;
       app.startCommand(cmd);
     },
     edit: (f) => {
