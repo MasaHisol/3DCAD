@@ -5,6 +5,22 @@
 import { preview } from "vite";
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
+
+/** The saved document: file format v2 (zip with document.json) or v1 JSON. */
+function readSavedDocument(buf) {
+  if (buf[0] !== 0x50 || buf[1] !== 0x4b) return JSON.parse(buf.toString("utf8"));
+  // walk the local file headers
+  for (let o = 0; o + 30 <= buf.length && buf.readUInt32LE(o) === 0x04034b50; ) {
+    const method = buf.readUInt16LE(o + 8), size = buf.readUInt32LE(o + 18), nameLen = buf.readUInt16LE(o + 26), extra = buf.readUInt16LE(o + 28);
+    const name = buf.toString("utf8", o + 30, o + 30 + nameLen);
+    const start = o + 30 + nameLen + extra;
+    const data = buf.subarray(start, start + size);
+    if (name === "document.json") return JSON.parse((method === 8 ? inflateRawSync(data) : data).toString("utf8"));
+    o = start + size;
+  }
+  throw new Error("document.json not found in the saved archive");
+}
 
 const port = Number(process.env.E2E_PORT || 4993);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: "error" });
@@ -154,7 +170,7 @@ try {
   });
   await page.waitForSelector(".confirm-msg");
   const [docDl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "保存", exact: true }).click()]);
-  const saved = JSON.parse(readFileSync(await docDl.path(), "utf8"));
+  const saved = readSavedDocument(readFileSync(await docDl.path()));
   check("save from the prompt writes the markup into the document", (await page.evaluate(() => window.__guard)) === true && saved.markup?.items?.length === 5 && !(await page.evaluate(() => window.cad.markup.dirty)), String(saved.markup?.items?.length));
 
   // ---- viewer mode, STEP file: sidecar save / prompt / automatic reload
