@@ -46,7 +46,7 @@
     "electron": "^44.5.1",
     "electron-builder": "^26.15.3",
     "katex": "^0.16.11",
-    "manifold-3d": "3.5.5",
+    "manifold-3d": "4.0.0",
     "opencascade.js": "^2.0.0-beta.b5ff984",
     "playwright": "^1.63.0",
     "replicad": "^1.1.0",
