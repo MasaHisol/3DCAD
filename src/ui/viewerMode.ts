@@ -4,7 +4,9 @@
 // コマンドも registerViewerCommand(id) で並べられる (定義のない id は表示しない)。
 import type { App } from "../app";
 import type { RibbonButton, RibbonItem, RibbonTab } from "./ribbon";
+import { DEFAULT_INTERACTION_LOD, endInteraction } from "../viewer/viewport/interaction";
 import { h, iconEl, toast } from "./dom";
+import { loadViewerUx } from "../commands/registry/viewerUx";
 import { getCommandDef, inCommandEnv, ribbonButton } from "../commands/registry";
 
 /** Formats that open in the viewer mode when double-clicked (keep in sync with electron/fileRouting.cjs). */
@@ -33,14 +35,14 @@ export interface ViewerPanel {
 
 /** The viewer tab, by command id. Ids without a definition (e.g. not added yet) are skipped. */
 export const VIEWER_PANELS: ViewerPanel[] = [
-  { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image"] },
-  { title: "ナビゲート", ids: ["home", "fit", "look", "ortho", "persp"] },
+  { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image", "vw-copy", "vw-recent"] },
+  { title: "ナビゲート", ids: ["home", "fit", "vw-fit-sel", "look", "ortho", "persp", "vw-views", "vw-walk", "vw-present"] },
   { title: "表示スタイル", ids: ["st-se", "st-s", "st-h", "st-w", "realistic"] },
-  { title: "測定・断面", ids: ["measure", "measure-hole", "measure-pcd", "measure-thickness", "measure-clearance", "measure-notes", "section"] },
+  { title: "測定・断面", ids: ["measure", "measure-hole", "measure-pcd", "measure-thickness", "measure-clearance", "measure-notes", "vw-measure-pt", "vw-snap", "section"] },
   { title: "アセンブリ", ids: ["asm-explode", "asm-isolate", "asm-showall", "asm-visibility", "asm-transparent", "asm-bom", "asm-colorby", "asm-views", "asm-interference", "asm-light"] },
   { title: "マークアップ", ids: ["markup-pin", "markup-freehand", "markup-arrow", "markup-cloud", "markup-dim", "markup-stamp", "markup-list", "markup-report", "markup-save"] },
   { title: "部品の表示", ids: ["view-showall", "view-hidden", "view-states"] },
-  { title: "情報", ids: ["vw-tree", "iprops", "pmi-toggle", "vw-help"] },
+  { title: "情報", ids: ["vw-tree", "vw-search", "vw-hoverinfo", "iprops", "pmi-toggle", "vw-keys", "vw-help"] },
   { title: "モード", ids: ["vw-edit"] },
 ];
 
@@ -121,6 +123,7 @@ export class ViewerMode {
     if (app.command) app.finishCommand(app.command, false);
     if (app.env === "drawing") app.leaveDrawingEnv();
     this.active = true;
+    app.vp.interactionLod = { ...DEFAULT_INTERACTION_LOD };
     this.rebuildTab();
     document.documentElement.classList.add("viewer-mode");
     app.ribbon.tabFilter = (t) => t.id === "viewer";
@@ -128,6 +131,7 @@ export class ViewerMode {
     this.ensureEditButton();
     document.title = "3DCAD Viewer";
     app.refreshUI();
+    void loadViewerUx().then((m) => this.active && (m.onViewerEnter(app), app.ribbon.refresh()));
   }
 
   /** Back to the full editing UI (the open model stays and becomes editable). */
@@ -135,6 +139,9 @@ export class ViewerMode {
     const app = this.app;
     if (!this.active) return;
     this.active = false;
+    endInteraction(app.vp);
+    void loadViewerUx().then((m) => m.onViewerExit(app));
+    app.vp.interactionLod = null;
     document.documentElement.classList.remove("viewer-mode", "viewer-no-tree");
     app.ribbon.tabFilter = null;
     app.ribbon.setActive(app.env === "assembly" ? "assemble" : "model");
@@ -156,9 +163,13 @@ export class ViewerMode {
   }
 
   /** Opens a file for viewing: replaces the current (viewed) model instead of importing into it. */
-  async open(f: File) {
+  async open(f: File, sidecar?: string | null) {
     const app = this.app;
-    await app.openForViewing(f);
+    await app.openForViewing(f, sidecar);
+    // a file-format v2 archive carries its own thumbnail: use it for the recent-files list
+    const png = /\.3dc[pa]$/i.test(f.name) ? app.lastOpen?.thumbnail : undefined;
+    const thumb = png ? `data:image/png;base64,${btoa(String.fromCharCode(...png))}` : undefined;
+    void loadViewerUx().then((m) => m.onViewerOpened(app, f, thumb));
   }
 
   async pickAndOpen() {

@@ -88,7 +88,7 @@ export class App {
   /** Named extra entries kept with the document file (markup/…): preserved across open / save. */
   docEntries = new DocEntries();
   /** The last native file opened: format version, time to open, cached meshes, problems found. */
-  lastOpen: { version: 1 | 2; ms: number; cachedMeshes: number; problems: string[] } | null = null;
+  lastOpen: { version: 1 | 2; ms: number; cachedMeshes: number; problems: string[]; thumbnail?: Uint8Array } | null = null;
   /** Topology references the last rebuild could not resolve (per feature), with candidates. */
   brokenRefs: Record<string, BrokenRef[]> = {};
   shownBroken = new Set<string>();

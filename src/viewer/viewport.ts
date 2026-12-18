@@ -1,3 +1,4 @@
+import type { InteractionLodOptions } from "./viewport/interaction";
 import * as THREE from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { BodyMesh, ThreadInfo } from "../kernel/protocol";
@@ -198,6 +199,11 @@ export class Viewport {
     return r;
   })();
   needsRender = true;
+  /** Viewport size in CSS pixels, cached by resize() (reading clientWidth in loops forces layouts). */
+  elW = 1;
+  elH = 1;
+  /** Reduced quality while the camera moves (viewport/interaction.ts); null: off. */
+  interactionLod: InteractionLodOptions | null = null;
   /** Camera animation in progress (animateTo); public so saved views can read the target state. */
   anim: { from: ViewState; to: ViewState; t0: number; dur: number } | null = null;
   drag: { mode: "orbit" | "pan" | "zoom"; x: number; y: number; pivot: THREE.Vector3; button: number; moved: boolean; down: PointerEvent } | null = null;
@@ -304,12 +310,12 @@ export class Viewport {
   resize() { return vpRenderer.resize(this); }
 
   get aspect() {
-    return Math.max(1e-3, this.el.clientWidth / Math.max(1, this.el.clientHeight));
+    return Math.max(1e-3, this.elW / Math.max(1, this.elH));
   }
 
   /** World units per screen pixel at the target depth. */
   get pixelSize() {
-    return this.view.height / Math.max(1, this.el.clientHeight);
+    return this.view.height / Math.max(1, this.elH);
   }
 
   updateCamera() { return vpCamera.updateCamera(this); }

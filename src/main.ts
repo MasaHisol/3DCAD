@@ -56,7 +56,7 @@ if (desktop) {
     const editing = app.store.dirty || app.asm.store.dirty;
     if (app.viewer.active || (viewer && !editing)) {
       if (!app.viewer.active) app.viewer.enter();
-      void app.openForViewing(file, markup);
+      void app.viewer.open(file, markup);
     } else void app.openOrImport(file);
   });
   desktop.onViewerMode?.((on) => app.viewer.toggle(on));

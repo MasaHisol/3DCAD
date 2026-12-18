@@ -110,6 +110,6 @@ export async function openNative(app: App, f: File): Promise<OpenResult> {
       app.cachedPreview = true;
     }
   }
-  app.lastOpen = { version: r.version, ms: performance.now() - t0, cachedMeshes: r.meshes.length, problems: r.problems };
+  app.lastOpen = { version: r.version, ms: performance.now() - t0, cachedMeshes: r.meshes.length, problems: r.problems, ...(r.thumbnail ? { thumbnail: r.thumbnail } : {}) };
   return r;
 }

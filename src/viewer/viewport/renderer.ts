@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GpuPicker } from "../render/gpuPick";
+import { noteInteraction } from "./interaction";
 import { TransparencyPass } from "../render/oit";
 import { backendPref, chooseBackend, installWebGPUShims, type BackendInfo, type BackendPref } from "../render/backend";
 import type { Viewport } from "../viewport";
@@ -161,6 +162,8 @@ export function fallbackToWebGL(app: Viewport, reason: string) {
 export function resize(app: Viewport) {
   const w = app.el.clientWidth, h = app.el.clientHeight;
   if (!w || !h) return;
+  app.elW = w;
+  app.elH = h;
   app.renderer.setSize(w, h, false);
   app.renderer.domElement.style.width = w + "px";
   app.renderer.domElement.style.height = h + "px";
@@ -170,6 +173,7 @@ export function resize(app: Viewport) {
 
 export function tick(app: Viewport, t: number) {
   if (app.anim) {
+    noteInteraction(app);
     const k = Math.min(1, (t - app.anim.t0) / app.anim.dur);
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
     const { from, to } = app.anim;

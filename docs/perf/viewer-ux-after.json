@@ -1,0 +1,86 @@
+{
+  "step": {
+    "firstVisibleMs": 3745,
+    "interactiveMs": 3745,
+    "bodies": 3,
+    "longTasks": 0,
+    "maxLongTaskMs": 0
+  },
+  "stepMeasure": {
+    "frames": 25,
+    "p50": 16.7,
+    "p95": 50,
+    "longTasks": 2,
+    "maxLongTaskMs": 91
+  },
+  "midOpen": {
+    "firstVisibleMs": 0,
+    "interactiveMs": 1413,
+    "bodies": 150,
+    "longTasks": 7,
+    "maxLongTaskMs": 256
+  },
+  "midOrbit": {
+    "frames": 105,
+    "p50": 16.7,
+    "p95": 16.7,
+    "longTasks": 0,
+    "maxLongTaskMs": 0
+  },
+  "midZoom": {
+    "frames": 102,
+    "p50": 16.7,
+    "p95": 50,
+    "longTasks": 9,
+    "maxLongTaskMs": 78
+  },
+  "midPan": {
+    "frames": 40,
+    "p50": 16.7,
+    "p95": 16.7,
+    "longTasks": 0,
+    "maxLongTaskMs": 0
+  },
+  "midPickMs": 0.3,
+  "midHover": {
+    "frames": 38,
+    "p50": 16.7,
+    "p95": 33.3,
+    "longTasks": 0,
+    "maxLongTaskMs": 0
+  },
+  "midSelect": {
+    "frames": 4,
+    "p50": 50,
+    "p95": 50,
+    "longTasks": 0,
+    "maxLongTaskMs": 0
+  },
+  "midSection": {
+    "frames": 34,
+    "p50": 16.7,
+    "p95": 16.7,
+    "longTasks": 1,
+    "maxLongTaskMs": 319
+  },
+  "largeOpen": {
+    "firstVisibleMs": 1,
+    "interactiveMs": 1960,
+    "bodies": 1200,
+    "longTasks": 9,
+    "maxLongTaskMs": 204
+  },
+  "largeOrbit": {
+    "frames": 88,
+    "p50": 16.7,
+    "p95": 33.3,
+    "longTasks": 2,
+    "maxLongTaskMs": 60
+  },
+  "largePickMs": 1.81,
+  "heapMB": {
+    "before": 73,
+    "afterRepeatedOpen": 42
+  },
+  "pageErrors": 2
+}
