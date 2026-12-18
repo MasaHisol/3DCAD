@@ -137,6 +137,8 @@ export const ICONS: Record<string, string> = {
   originPt: I(`<circle class="y" cx="12" cy="12" r="4"/>`),
   endOfPart: I(`<path class="x" d="M4 12h16" stroke-width="3"/><path d="M4 8v8M20 8v8"/>`),
   solid: I(`<path class="a" d="M4 8l8-4 8 4v8l-8 4-8-4z" opacity=".8"/>`),
+  compare: I(`<path class="a" d="M3 7h9v12H3z"/><path class="b" d="M12 5h9v12h-9z" opacity=".7"/><path d="M14 11h5M16.5 8.5v5"/>`),
+  photoreal: I(`<circle class="a" cx="11" cy="10" r="6"/><path d="M8 8a3.5 3.5 0 013-2"/><path class="b" d="M18 3l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>`),
   close: I(`<path d="M6 6l12 12M18 6L6 18"/>`),
   check: I(`<path class="ok" d="M5 12l5 5 9-10" stroke-width="2.4"/>`),
   plus: I(`<path d="M12 5v14M5 12h14" stroke-width="2"/>`),

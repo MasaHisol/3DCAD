@@ -37,7 +37,8 @@ export interface ViewerPanel {
 export const VIEWER_PANELS: ViewerPanel[] = [
   { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image", "vw-copy", "vw-recent"] },
   { title: "ナビゲート", ids: ["home", "fit", "vw-fit-sel", "look", "ortho", "persp", "vw-views", "vw-walk", "vw-present"] },
-  { title: "表示スタイル", ids: ["st-se", "st-s", "st-h", "st-w", "realistic"] },
+  { title: "表示スタイル", ids: ["st-se", "st-s", "st-h", "st-w", "realistic", "photoreal"] },
+  { title: "比較", ids: ["compare-open", "compare-revision", "compare-heatmap", "compare-structure", "compare-close"] },
   { title: "測定・断面", ids: ["measure", "measure-hole", "measure-pcd", "measure-thickness", "measure-clearance", "measure-notes", "vw-measure-pt", "vw-snap", "section"] },
   { title: "アセンブリ", ids: ["asm-explode", "asm-isolate", "asm-showall", "asm-visibility", "asm-transparent", "asm-bom", "asm-colorby", "asm-views", "asm-interference", "asm-light"] },
   { title: "マークアップ", ids: ["markup-pin", "markup-freehand", "markup-arrow", "markup-cloud", "markup-dim", "markup-stamp", "markup-list", "markup-report", "markup-save"] },

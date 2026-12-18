@@ -5,6 +5,7 @@ import type { VisualStyle } from "../../viewer/viewport";
 import { openShortcuts } from "../../ui/dialogs";
 import { openLearningCenter } from "../../learn/lazy";
 import { openTextbook } from "../../learn/textbookLink";
+import { exportPhotoreal } from "../../photoreal/state";
 import { withViewer } from "./types";
 import type { CommandDef, LayoutTab } from "./types";
 
@@ -24,7 +25,7 @@ export const VIEW_COMMANDS: CommandDef[] = [
   withViewer(view("ortho", "平行投影", "ortho", (app) => app.vp.setPerspective(false), { active: (app) => !app.vp.perspective })),
   withViewer(view("persp", "透視投影", "perspective", (app) => app.vp.setPerspective(true), { active: (app) => app.vp.perspective })),
   withViewer(view("realistic", "リアル表示", "render", (app) => app.toggleRealistic(), { tip: "影・映り込み・金属/樹脂の質感でフォトリアルに表示します (KeyShot / Inventor Studio 相当の簡易版)。", active: (app) => app.vp.realistic })),
-  withViewer(view("save-image", "高解像度画像", "image", (app) => app.saveImage(2), { undo: "none", tip: "現在のビューを 2 倍解像度の PNG で保存します (レンダリング用)。" })),
+  withViewer(view("save-image", "高解像度画像", "image", (app) => void (exportPhotoreal() ?? app.saveImage(2)), { undo: "none", tip: "現在のビューを 2 倍解像度の PNG で保存します (レンダリング用)。写真調レンダリング中は、その画像を選んだ解像度 (4K まで) で保存します。" })),
   withViewer(view("home", "ホーム ビュー", "home", (app) => app.homeView(), { shortcut: "F6" })),
   withViewer(view("fit", "全体表示", "zoomFit", (app) => app.vp.fitAll(), { shortcut: "Home" })),
   withViewer(view("look", "注視", "lookAt", (app) => app.lookAtSelection(), { shortcut: "PageUp" })),
@@ -72,7 +73,8 @@ export const VIEW_TAB: LayoutTab = {
   panels: [
     { title: "表示スタイル", items: ["st-se", { stack: ["st-s", "st-h", "st-w"] }] },
     { title: "外観", items: ["section", { stack: ["view-showall", "view-hidden", "view-states"] }, { stack: ["ortho", "persp"] }] },
-    { title: "レンダリング", items: ["realistic", "save-image"] },
+    { title: "レンダリング", items: ["realistic", "photoreal", "save-image"] },
+    { title: "比較", items: ["compare-open", { stack: ["compare-revision", "compare-heatmap", "compare-structure"] }, "compare-close"] },
     { title: "ナビゲート", items: ["home", { stack: ["fit", "look", "shot"] }] },
     { title: "ヘルプ", items: ["keys"] },
   ],
