@@ -152,7 +152,7 @@ export function recoveryDialog(app: App, crashed = false) {
       "div",
       { class: "recovery-dialog" },
       h("p", { class: "confirm-msg" }, msg),
-      ...items,
+      h("div", { role: "radiogroup", "aria-label": "復元する自動保存" }, ...items),
       h("p", { class: "hint" }, "復元してもファイルは上書きされません。必要なら保存し直してください。"),
     ),
     buttons: [

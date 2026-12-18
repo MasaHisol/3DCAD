@@ -7,34 +7,12 @@ import { bomCsv, buildBom, filterBom, flattenRows, routeBomRows, rowSelection, t
 import type { MassProps } from "../kernel/protocol";
 import { cutRows } from "../routing/geom";
 import { download, h, iconEl } from "./dom";
+import { panel, type PanelHandle } from "./kit/panel";
+import { buttonGroup, toolbar } from "./kit/toolbar";
 
-/** Non-modal panel floating over the viewport (stays open while working in 3D). */
-export function floatPanel(app: App, id: string, title: string, icon: string, body: HTMLElement, opts: { width?: number; right?: number; top?: number; onClose?: () => void } = {}): { el: HTMLElement; close: () => void } {
-  document.getElementById(id)?.dispatchEvent(new Event("panel-close"));
-  const close = () => {
-    el.remove();
-    opts.onClose?.();
-  };
-  const head = h("div", { class: "fp-head" }, iconEl(icon), h("span", { class: "fp-title" }, title), h("button", { class: "fp-close", title: "閉じる", "aria-label": "閉じる" }, "×"));
-  const el = h("div", { class: "float-panel", id, role: "dialog", "aria-label": title, style: `width:${opts.width ?? 420}px;right:${opts.right ?? 12}px;top:${opts.top ?? 12}px` }, head, body);
-  head.querySelector(".fp-close")!.addEventListener("click", close);
-  el.addEventListener("panel-close", close);
-  // drag by the header
-  head.addEventListener("pointerdown", (e) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    const r = el.getBoundingClientRect(), pr = el.parentElement!.getBoundingClientRect();
-    const dx = e.clientX - r.left, dy = e.clientY - r.top;
-    const move = (ev: PointerEvent) => {
-      el.style.left = `${Math.max(0, ev.clientX - pr.left - dx)}px`;
-      el.style.top = `${Math.max(0, ev.clientY - pr.top - dy)}px`;
-      el.style.right = "auto";
-    };
-    const up = () => (window.removeEventListener("pointermove", move), window.removeEventListener("pointerup", up));
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  });
-  app.vp.el.appendChild(el);
-  return { el, close };
+/** Non-modal panel floating over the viewport (stays open while working in 3D) — the kit Panel. */
+export function floatPanel(app: App, id: string, title: string, icon: string, body: HTMLElement, opts: { width?: number; right?: number; top?: number; onClose?: () => void } = {}): PanelHandle {
+  return panel({ id, title, icon, body, host: app.vp.el, ...opts });
 }
 
 function cutRowsOf(env: App["asm"]) {
@@ -66,27 +44,27 @@ export class BomPanel {
     const search = h("input", { type: "search", class: "bom-search", placeholder: "検索 (名前・パーツ番号・材質)", "aria-label": "部品表を検索" }) as HTMLInputElement;
     search.value = this.query;
     search.addEventListener("input", () => ((this.query = search.value), this.render()));
-    const modeBtn = (m: BomMode, label: string) => {
-      const b = h("button", { class: `bom-mode${this.mode === m ? " active" : ""}`, "data-mode": m }, label);
-      b.addEventListener("click", () => {
-        this.mode = m;
-        body.querySelectorAll(".bom-mode").forEach((x) => x.classList.toggle("active", (x as HTMLElement).dataset.mode === m));
-        this.refresh();
-      });
-      return b;
-    };
-    const csv = h("button", { class: "bom-csv" }, "CSV");
-    csv.addEventListener("click", () => download(`${env.doc.name}_部品表.csv`, bomCsv(filterBom(this.rows, this.query)), "text/csv"));
-    const iso = h("button", { class: "bom-iso", title: "選択した行だけを表示" }, "分離");
-    iso.addEventListener("click", () => env.viewing.isolate([...env.selected]));
-    const all = h("button", { class: "bom-all", title: "すべて表示" }, "全表示");
-    all.addEventListener("click", () => env.viewing.showAll());
+    const modes = buttonGroup("表示形式", [{ value: "flat", label: "数量", class: "bom-mode" }, { value: "tree", label: "構成", class: "bom-mode" }], this.mode, (m) => {
+      this.mode = m as BomMode;
+      this.refresh();
+    });
+    const tools = toolbar(
+      "部品表の操作",
+      [
+        modes,
+        search,
+        { label: "分離", title: "選択した行だけを表示", class: "bom-iso", onClick: () => env.viewing.isolate([...env.selected]) },
+        { label: "全表示", title: "すべて表示", class: "bom-all", onClick: () => env.viewing.showAll() },
+        { label: "CSV", title: "CSV に書き出し", class: "bom-csv", onClick: () => download(`${env.doc.name}_部品表.csv`, bomCsv(filterBom(this.rows, this.query)), "text/csv") },
+      ],
+      "bom-tools",
+    );
     this.table = h("tbody");
     this.foot = h("div", { class: "muted bom-foot" });
     const body = h(
       "div",
       { class: "bom-body" },
-      h("div", { class: "bom-tools" }, modeBtn("flat", "数量"), modeBtn("tree", "構成"), search, iso, all, csv),
+      tools,
       h(
         "div",
         { class: "ptable-wrap bom-wrap" },
