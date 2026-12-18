@@ -16,6 +16,7 @@ import { startDrive } from "./motionUi";
 import { patternMatrices, type AsmPattern } from "./pattern";
 import { LIGHT_OPEN_COMPONENTS, boxMatrix, hashKey, matchesFilter, rebuildOrder, useProxy } from "./largeAsm";
 import { displayMeshCache } from "../core/meshCache";
+import { contentHash, openDocumentBytes } from "../io/fileV2";
 import { KernelClient } from "../kernel/client";
 import { KernelPool, poolSize } from "../kernel/pool";
 import { constraintError, solveAssembly, type SolverConstraint } from "./solver";
@@ -50,6 +51,8 @@ interface PartCache {
 const meshKey = (hash: string) => hashKey(hash);
 
 const key = (partId: string) => `asm:${partId}`;
+/** What a part's display depends on (cache keys; file format v2 stores contentHash of it). */
+export const partHashSource = (p: AssemblyDocument["parts"][number]) => (p.kind === "step" ? `step:${p.step?.length}:${p.fileName}` : JSON.stringify([p.doc?.features, p.doc?.params, p.doc?.endOfPart]));
 const m4 = (a: number[]) => new THREE.Matrix4().fromArray(a);
 
 /** Assembly environment: components, constraints and their solving / display. */
@@ -82,6 +85,8 @@ export class AssemblyEnv {
    * export, drawings) — set when a large assembly is opened.
    */
   lightOpen = false;
+  /** Display meshes from the opened v2 file (part id -> content hash + meshes), used once by the next rebuild. */
+  fileMeshes = new Map<string, { hash: string; bodies: BodyMesh[] }>();
   /** Build independent parts in a pool of kernel workers (engine #3); off = one by one in the main worker. */
   parallel = true;
   private pool: KernelPool | null = null;
@@ -162,7 +167,7 @@ export class AssemblyEnv {
         this.parts.delete(id);
         void this.app.kernel.dropEngine(key(id));
       }
-    const hashOf = (p: (typeof this.doc.parts)[number]) => (p.kind === "step" ? `step:${p.step?.length}:${p.fileName}` : JSON.stringify([p.doc?.features, p.doc?.params, p.doc?.endOfPart]));
+    const hashOf = partHashSource;
     const todo = rebuildOrder(
       this.doc.parts.map((p) => p.id),
       this.doc.components,
@@ -180,10 +185,19 @@ export class AssemblyEnv {
     const large = this.doc.components.length >= LIGHT_OPEN_COMPONENTS;
     // lightweight open: fetch every cached display mesh up front (no kernel work)
     const cached = new Map<string, BodyMesh[]>();
+    // display meshes cached in the opened file (format v2): shown first, verified in the background
+    const fromFile = new Set<string>();
+    for (const id of todo) {
+      const p = this.doc.parts.find((x) => x.id === id);
+      const f = this.fileMeshes.get(id);
+      if (p && f && f.hash === contentHash(hashOf(p))) (cached.set(id, f.bodies), fromFile.add(id));
+    }
+    for (const id of todo) this.fileMeshes.delete(id);
     if (this.lightOpen)
       await Promise.all(
         todo.map(async (id) => {
           const p = this.doc.parts.find((x) => x.id === id);
+          if (cached.has(id)) return;
           const c = p && (await displayMeshCache.get(meshKey(hashOf(p))).catch(() => undefined));
           if (c?.length) cached.set(id, c);
         }),
@@ -255,7 +269,7 @@ export class AssemblyEnv {
       }
     }
     // normal open: load the B-rep of pool-built parts in the background
-    if (pooled.size && !this.lightOpen) void this.ensureBrep([...pooled], true).catch(() => {});
+    if ((pooled.size || fromFile.size) && !this.lightOpen) void this.ensureBrep([...pooled, ...fromFile], true).catch(() => {});
   }
 
   /** The worker pool (created on demand). */
@@ -291,6 +305,14 @@ export class AssemblyEnv {
       await job;
     }
     if (!quiet) this.app.status("準備完了");
+  }
+
+  /** Display meshes per part for the v2 file's mesh cache (content hash + current tessellation). */
+  meshSnapshot(): { id: string; hash: string; bodies: BodyMesh[] }[] {
+    return this.doc.parts.flatMap((p) => {
+      const c = this.parts.get(p.id);
+      return c && !c.error && c.hash === partHashSource(p) && c.bodies.length ? [{ id: p.id, hash: contentHash(c.hash), bodies: c.bodies }] : [];
+    });
   }
 
   /** Parts shown from cached display meshes (B-rep not loaded yet). */
@@ -1040,7 +1062,7 @@ export class AssemblyEnv {
       if (ext === "step" || ext === "stp") {
         await this.importStep(f.name, await f.text());
       } else {
-        const doc = JSON.parse(await f.text()) as PartDocument;
+        const doc = (await openDocumentBytes(new Uint8Array(await f.arrayBuffer()))).doc as PartDocument;
         if (doc.format !== "3dcad-part") throw new Error("パーツ ファイル (.3dcp) ではありません");
         this.placeDocument(doc);
       }

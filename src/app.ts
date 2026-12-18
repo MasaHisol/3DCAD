@@ -37,6 +37,7 @@ import * as recovery from "./app/recovery";
 import * as settings from "./app/settings";
 import * as history from "./app/history";
 import type { Store } from "./core/store";
+import { DocEntries } from "./io/fileV2";
 export { loadSketchEditor } from "./app/partEnv";
 export { IMPORT_EXTS } from "./app/documentIO";
 
@@ -80,6 +81,14 @@ export class App {
   bodies: BodyMesh[] = [];
   /** Bodies used for picking: the state before the edited feature while a command needs it. */
   pickBodies: BodyMesh[] = [];
+  /** The display shows meshes cached in the opened file (format v2) until the first rebuild. */
+  cachedPreview = false;
+  /** Content hash of the model the shown meshes were built from (v2 mesh cache). */
+  meshKey = "";
+  /** Named extra entries kept with the document file (markup/…): preserved across open / save. */
+  docEntries = new DocEntries();
+  /** The last native file opened: format version, time to open, cached meshes, problems found. */
+  lastOpen: { version: 1 | 2; ms: number; cachedMeshes: number; problems: string[] } | null = null;
   /** Topology references the last rebuild could not resolve (per feature), with candidates. */
   brokenRefs: Record<string, BrokenRef[]> = {};
   shownBroken = new Set<string>();

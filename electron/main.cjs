@@ -42,6 +42,23 @@ function filesFromArgv(argv) {
 
 /** Viewed files by name (markup sidecars are written next to them). */
 const openedFiles = new Map();
+/** Writes `file` so that it is either the old or the new content, never partial. */
+async function atomicWrite(file, buf) {
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+  const fh = await fs.promises.open(tmp, "w");
+  try {
+    await fh.writeFile(buf);
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  try {
+    await fs.promises.rename(tmp, file);
+  } catch (err) {
+    await fs.promises.unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
 
 function sendFile(file) {
   if (!win || !rendererReady) {
@@ -58,7 +75,7 @@ function sendFile(file) {
     } catch {
       /* no markup sidecar */
     }
-    win.webContents.send("open-file", { name: path.basename(file), data: data.toString("base64"), viewer: isViewerFile(file), markup });
+    win.webContents.send("open-file", { name: path.basename(file), path: file, data: data.toString("base64"), viewer: isViewerFile(file), markup });
     if (win.isMinimized()) win.restore();
     win.focus();
   } catch (e) {
@@ -327,6 +344,19 @@ if (!app.requestSingleInstanceLock()) {
       } finally {
         win.destroy();
       }
+    });
+    // documents (.3dcp / .3dca): atomic write — temp file in the same folder, flush, then rename
+    ipcMain.handle("save-file", async (e, { name, data, path: known }) => {
+      let target = typeof known === "string" && path.isAbsolute(known) ? known : null;
+      if (!target) {
+        const parent = BrowserWindow.fromWebContents(e.sender);
+        const ext = path.extname(name).slice(1) || "3dcp";
+        const res = await dialog.showSaveDialog(parent, { defaultPath: name, filters: [{ name: "3DCAD", extensions: [ext] }] });
+        if (res.canceled || !res.filePath) return null;
+        target = res.filePath;
+      }
+      await atomicWrite(target, Buffer.from(data));
+      return target;
     });
     ipcMain.on("renderer-ready", () => {
       rendererReady = true;
