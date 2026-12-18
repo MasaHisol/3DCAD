@@ -7,6 +7,7 @@ import type { MarkingItem, MenuItem } from "../../ui/dom";
 import type { RibbonButton, RibbonItem, RibbonTab } from "../../ui/ribbon";
 import { ASSEMBLY_COMMANDS, ASSEMBLY_TAB } from "./assembly";
 import { COMPARE_COMMANDS } from "./compare";
+import { HTMLVIEWER_COMMANDS } from "./htmlviewer";
 import { DRAWING_COMMANDS, DRAWING_TAB } from "./drawing";
 import type { MenuSpec } from "./menus";
 import { PART_COMMANDS, PART_TABS, PART_TABS_2 } from "./part";
@@ -19,7 +20,7 @@ import { VIEWER_UX_COMMANDS } from "./viewerUx";
 export type { CommandDef, CommandEnv, LayoutTab, UndoHint } from "./types";
 
 /** Every command definition. */
-export const COMMAND_DEFS: readonly CommandDef[] = [...ASSEMBLY_COMMANDS, ...PART_COMMANDS, ...SKETCH_COMMANDS, ...VIEW_COMMANDS, ...VIEWER_UX_COMMANDS, ...COMPARE_COMMANDS, ...DRAWING_COMMANDS, ...SEARCH_COMMANDS, ...MARKUP_COMMANDS];
+export const COMMAND_DEFS: readonly CommandDef[] = [...ASSEMBLY_COMMANDS, ...PART_COMMANDS, ...SKETCH_COMMANDS, ...VIEW_COMMANDS, ...VIEWER_UX_COMMANDS, ...COMPARE_COMMANDS, ...DRAWING_COMMANDS, ...SEARCH_COMMANDS, ...MARKUP_COMMANDS, ...HTMLVIEWER_COMMANDS];
 
 /** The ribbon layout (tab order) as command ids. */
 export const RIBBON_LAYOUT: readonly LayoutTab[] = [ASSEMBLY_TAB, ...PART_TABS, SKETCH_TAB, ...PART_TABS_2, VIEW_TAB, DRAWING_TAB];

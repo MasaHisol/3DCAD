@@ -868,6 +868,21 @@ export class DrawingEnv {
     return this.source === "part" ? (this.app.store.doc.revisions ?? []).map((r) => ({ rev: r.rev, date: r.date, note: r.note, author: r.author })) : [];
   }
 
+  /** Every sheet of the current part / assembly drawing as SVG (HTML viewer export, from the 3D environments). */
+  async sheetSvgs(source: "part" | "assembly"): Promise<{ name: string; svg: string }[]> {
+    if (this.app.env === "drawing") source = this.source;
+    const prev = this.source;
+    this.source = source;
+    try {
+      if (!this.store.doc.drawing?.sheets.length) return [];
+      if (this.app.env !== "drawing") this.modelVersion = this.modelHash(); // the kernel holds the shown model
+      for (const s of this.doc.sheets) await this.computeViews(s);
+      return this.doc.sheets.map((s, i) => ({ name: s.name, svg: this.svgFor(i) }));
+    } finally {
+      this.source = prev;
+    }
+  }
+
   svgFor(sheetIndex: number): string {
     const sheet = this.doc.sheets[sheetIndex];
     return renderSheet({ doc: this.doc, sheet, geom: this.geom, bom: this.bom(), itemOfTag: this.itemOfTag, sheetIndex, revisions: this.revisions() });

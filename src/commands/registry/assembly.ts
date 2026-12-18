@@ -121,6 +121,6 @@ export const ASSEMBLY_TAB: LayoutTab = {
       ],
     },
     MARKUP_PANEL,
-    { title: "書き出し", items: ["asm-step", "asm-drawing"] },
+    { title: "書き出し", items: ["asm-step", "asm-drawing", "export-html"] },
   ],
 };

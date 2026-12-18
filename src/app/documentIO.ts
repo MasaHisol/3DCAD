@@ -18,6 +18,10 @@ import { openNativeInfo } from "../io/nativeDialog";
 import { openLearningCenter } from "../learn/lazy";
 import { openTextbook } from "../learn/textbookLink";
 import type { App } from "../app";
+import { HTMLVIEWER_COMMANDS } from "../commands/registry/htmlviewer";
+
+/** 「HTML ビューア」書き出し (loaded on demand). */
+const openHtmlExport = (app: App) => HTMLVIEWER_COMMANDS[0].run(app);
 
 // Document I/O: file menu, open / import / save / export and images.
 
@@ -37,6 +41,7 @@ export function fileMenu(app: App, anchor: HTMLElement) {
     { separator: true, label: "" },
     { label: "インポート (STEP / STL / OBJ / DXF)…", icon: "import", action: () => app.importFile() },
     { label: "エクスポート…", icon: "export", action: () => app.exportMenu(r.left + 240, r.bottom + 2) },
+    { label: "HTML ビューアとして書き出す…", icon: "export", action: () => openHtmlExport(app) },
     { label: "オプション…", icon: "settings", action: () => app.openSettings() },
     { label: "自動保存から復元…", icon: "open", action: () => app.recoveryDialog() },
     { label: "操作ログを書き出す (不具合報告用)", icon: "export", action: () => app.exportOpLog() },
@@ -382,6 +387,7 @@ export function exportMenu(app: App, x: number, y: number) {
     { label: "GLB (glTF バイナリ) — Web / AR / プレゼン", icon: "export", action: () => app.exportMesh("glb") },
     { label: "glTF (テキスト) — Web / Blender", icon: "export", action: () => app.exportMesh("gltf") },
     { label: "PLY — 点群 / メッシュ", icon: "export", action: () => app.exportMesh("ply") },
+    { label: "HTML ビューア (1 ファイル) — ブラウザで閲覧・共有", icon: "export", action: () => openHtmlExport(app) },
     { separator: true, label: "" },
     { label: "3DCAD 旧形式 v1 (JSON) — 以前のバージョン用", icon: "export", action: () => exportV1(app) },
     { label: "DXF (スケッチ) — AutoCAD / Jw_cad", icon: "drawing", disabled: !app.dxfTarget(), action: () => app.exportSketchDxf(app.dxfTarget()!) },

@@ -35,7 +35,7 @@ export interface ViewerPanel {
 
 /** The viewer tab, by command id. Ids without a definition (e.g. not added yet) are skipped. */
 export const VIEWER_PANELS: ViewerPanel[] = [
-  { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image", "vw-copy", "vw-recent"] },
+  { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image", "vw-copy", "vw-recent", "export-html"] },
   { title: "ナビゲート", ids: ["home", "fit", "vw-fit-sel", "look", "ortho", "persp", "vw-views", "vw-walk", "vw-present"] },
   { title: "表示スタイル", ids: ["st-se", "st-s", "st-h", "st-w", "realistic", "photoreal"] },
   { title: "比較", ids: ["compare-open", "compare-revision", "compare-heatmap", "compare-structure", "compare-close"] },

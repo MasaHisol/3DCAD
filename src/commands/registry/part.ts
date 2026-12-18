@@ -191,7 +191,7 @@ export const PART_TABS_2: LayoutTab[] = [
       { title: "パラメータ", items: ["params2", "revisions"] },
       { title: "iLogic", items: ["rules", { stack: ["rules-run", "family"] }] },
       { title: "コンテンツ", items: ["library"] },
-      { title: "読み込み/書き出し", items: ["import", "export-step", "export-more"] },
+      { title: "読み込み/書き出し", items: ["import", "export-step", "export-more", "export-html"] },
       { title: "図面", items: ["drawing"] },
     ],
   },
