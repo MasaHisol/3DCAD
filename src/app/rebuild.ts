@@ -12,9 +12,9 @@ import { SketchRenderer } from "../viewer/sketchRender";
 import { Viewport } from "../viewer/viewport";
 import type { Rule, RuleContext, RuleResult } from "../rules/engine";
 import type { App, SketchOverlay } from "../app";
+import { partMeshKey } from "./fileArchive";
 
 // Kernel / rebuild orchestration: document change handling, regeneration, sketch overlays, crash handling and rules.
-
 export function onDocChanged(app: App, reason: string) {
   if (reason === "refs") return;
   app.opLog.add({ kind: "edit", id: reason });
@@ -77,6 +77,7 @@ export async function regenNow(app: App) {
   const shown = app.surfaces.length ? [...res.bodies, ...app.surfaces] : res.bodies;
   app.pickBodies = res.before ?? shown;
   app.vp.setBodies(shown, res.before, shown.some((b) => b.color) ? shown.map((b) => b.color) : undefined);
+  app.cachedPreview = false;
   app.viewCtx.afterPartBodies();
   app.lastBefore = res.before;
   app.refiner.afterRebuild(!!res.refine, shown);
@@ -122,6 +123,8 @@ export async function regenNow(app: App) {
     }
     if (changed) app.store.emit("refs");
   }
+  // what the shown meshes were built from (after the reference update above), for the v2 mesh cache
+  app.meshKey = partMeshKey(app.store.doc);
   const pb = app.pickBodies;
   app.vp.setSelection(app.vp.selection.filter((p) => p.body < 0 || (pb[p.body] && (p.kind === "face" ? p.index < pb[p.body].faces.length : p.index < pb[p.body].edges.length))));
   app.renderSketches();

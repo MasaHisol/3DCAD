@@ -1,4 +1,4 @@
-import { validatePart } from "../core/validate";
+import { assemblyArchive, openNative, partArchive, writeFile } from "./fileArchive";
 import * as THREE from "three";
 import { ORIGIN_PLANES, newDocument as newPartDocument, uid } from "../core/document";
 import type { PartDocument, SketchFeature } from "../core/types";
@@ -14,7 +14,6 @@ import { readGltf } from "../io/gltf";
 import { plyIsPointCloud, readPlyPoints } from "../io/pointcloud";
 import { openRefModels } from "../ui/refModels";
 import { openNativeInfo } from "../io/nativeDialog";
-import type { AssemblyDocument } from "../assembly/types";
 import { openLearningCenter } from "../learn/lazy";
 import { openTextbook } from "../learn/textbookLink";
 import type { App } from "../app";
@@ -165,19 +164,10 @@ export async function openOrImport(app: App, f: File) {
   document.querySelector(".welcome")?.remove();
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
   try {
-    if (ext === "3dca" || (ext === "json" && (await f.text()).includes('"3dcad-assembly"'))) {
-      app.loadAssembly(JSON.parse(await f.text()) as AssemblyDocument, f.name);
-      toast(`${f.name} を開きました`, "ok");
-    } else if (ext === "3dcp" || ext === "json") {
-      const { doc, warnings } = validatePart(JSON.parse(await f.text()));
-      app.reportRepairs(warnings);
-      app.leaveAssembly();
-      app.resetForLoad();
-      app.store.load(doc);
-      app.store.fileHandleName = f.name;
-      app.firstFit = true;
-      app.vp.setStandardView([1, 1, 1], false);
-      toast(`${f.name} を開きました`, "ok");
+    if (ext === "3dca" || ext === "3dcp" || ext === "json") {
+      const r = await openNative(app, f);
+      if (r.problems.length) toast(`${f.name} を開きました (一部を読み込めませんでした: ${r.problems.join(" / ")})`, "warn", 10000);
+      else toast(`${f.name} を開きました`, "ok");
     } else if (app.env === "assembly" && (ext === "step" || ext === "stp")) {
       await app.asm.importStep(f.name, await f.text());
     } else if (ext === "e57" || ext === "ifc" || (ext === "ply" && plyIsPointCloud(new Uint8Array(await f.arrayBuffer())))) {
@@ -243,7 +233,7 @@ export async function save(app: App, as = false) {
       name = n.endsWith(".3dca") ? n : `${n}.3dca`;
       app.asm.store.patch((d) => (d.name = name.replace(/\.3dca$/, "")), "solve");
     }
-    download(name, JSON.stringify(app.asm.doc), "application/json");
+    if (!(await writeFile(name, await assemblyArchive(app, name), "application/octet-stream"))) return;
     app.asm.store.fileHandleName = name;
     app.asm.store.dirty = false;
     app.refreshUI();
@@ -261,13 +251,21 @@ export async function save(app: App, as = false) {
     name = n.endsWith(".3dcp") ? n : `${n}.3dcp`;
     app.store.patch((d) => (d.name = name.replace(/\.3dcp$/, "")), "rename");
   }
-  download(name, JSON.stringify(app.store.doc, null, 1), "application/json");
+  if (!(await writeFile(name, await partArchive(app, name), "application/octet-stream"))) return;
   app.store.fileHandleName = name;
   app.store.dirty = false;
   app.refreshUI();
   app.opLog.add({ kind: "info", id: "save", params: "part" });
   app.scheduleAutosave(0);
   toast(`${name} を保存しました`, "ok", 2000);
+}
+
+/** Old format (v1, plain JSON) for earlier versions of the app. */
+export function exportV1(app: App) {
+  const asm = !!app.asmDoc;
+  const name = `${asm ? app.asm.doc.name : app.store.doc.name}.v1.${asm ? "3dca" : "3dcp"}`;
+  download(name, asm ? JSON.stringify(app.asm.doc) : JSON.stringify(app.store.doc, null, 1), "application/json");
+  toast(`${name} を書き出しました (旧形式 v1 / JSON)`, "ok");
 }
 
 export async function exportFile(app: App, format: "step" | "stl" | "brep" | "iges") {
@@ -373,6 +371,7 @@ export function exportMenu(app: App, x: number, y: number) {
     { label: "glTF (テキスト) — Web / Blender", icon: "export", action: () => app.exportMesh("gltf") },
     { label: "PLY — 点群 / メッシュ", icon: "export", action: () => app.exportMesh("ply") },
     { separator: true, label: "" },
+    { label: "3DCAD 旧形式 v1 (JSON) — 以前のバージョン用", icon: "export", action: () => exportV1(app) },
     { label: "DXF (スケッチ) — AutoCAD / Jw_cad", icon: "drawing", disabled: !app.dxfTarget(), action: () => app.exportSketchDxf(app.dxfTarget()!) },
     { label: "画像 (PNG)", icon: "screenshot", action: () => app.screenshot() },
   ]);
