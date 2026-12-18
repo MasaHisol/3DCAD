@@ -57,6 +57,13 @@ jobs:
       - name: e2e (smoke)
         if: runner.os != 'Linux'
         run: npm run e2e:smoke
+      - name: Upload visual-test screenshots
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-actual
+          path: tests/visual/*.actual.png
+          if-no-files-found: ignore
 
   perf:
     name: perf & size

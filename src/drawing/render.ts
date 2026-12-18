@@ -64,7 +64,7 @@ function arrow(tip: Vec2, from: Vec2, len = 3, wid = 0.9): string {
 
 function text(x: number, y: number, s: string, size = 3.5, anchor: "start" | "middle" | "end" = "middle", rot = 0, extra = ""): string {
   const tr = rot ? ` transform="rotate(${f(rot)} ${f(x)} ${f(y)})"` : "";
-  return `<text x="${f(x)}" y="${f(y)}" font-size="${size}" text-anchor="${anchor}" font-family="${FONT}" fill="#000" stroke="none"${tr}${extra}>${esc(s)}</text>`;
+  return `<text x="${f(x)}" y="${f(y)}" font-size="${size}" text-anchor="${anchor}" font-family="${FONT}"${/\bfill=/.test(extra) ? "" : ' fill="#000"'} stroke="none"${tr}${extra}>${esc(s)}</text>`;
 }
 
 /** Dimension text block with optional stacked deviations / box / parentheses. */

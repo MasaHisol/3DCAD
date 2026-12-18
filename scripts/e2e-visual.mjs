@@ -8,7 +8,7 @@
 // differently, regenerate them there with UPDATE_VISUAL=1.
 // CHROMIUM_PATH: Chromium binary, E2E_PORT: preview port (default 4992),
 // VISUAL_TOLERANCE: max share of differing pixels (default 0.005 = 0.5 %).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
 import { chromium } from "playwright";
 
@@ -24,6 +24,19 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--font-render-hinting=none", "--disable-lcd-text"],
 });
 const context = await browser.newContext({ viewport: { width: 1400, height: 860 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+// Pin every UI font to the bundled IPA P Gothic so text metrics do not depend on
+// the fonts installed on the machine (local vs CI runners rendered panels 1–26 px apart).
+const pinned = readdirSync(new URL("../dist/assets/", import.meta.url)).find((n) => /^ipagp-.*\.ttf$/.test(n));
+if (pinned)
+  await context.addInitScript((href) => {
+    const add = () => {
+      const st = document.createElement("style");
+      st.textContent = `@font-face{font-family:"VisualPin";src:url("${href}")}*,*::before,*::after{font-family:"VisualPin",sans-serif!important}`;
+      document.head.appendChild(st);
+    };
+    if (document.head) add();
+    else document.addEventListener("DOMContentLoaded", add, { once: true });
+  }, `/assets/${pinned}`);
 let page = await context.newPage();
 const errors = [];
 const watch = (p) => p.on("pageerror", (e) => errors.push(e.message));
@@ -34,6 +47,7 @@ const check = (name, ok, extra = "") => {
   if (!ok) failed++;
 };
 const settle = async () => {
+  await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   await page.waitForFunction(() => !document.querySelector(".busy.show"), null, { timeout: 120000 });
   await page.waitForTimeout(300);
