@@ -443,7 +443,7 @@ export class App {
   /** Snapshots the user chose to restore "later" (kept apart so new autosaves do not evict them). */
   postponed: Snapshot[] = [];
   historyLoaded = false;
-  readonly sessionId = Math.random().toString(36).slice(2, 10);
+  readonly sessionId = crypto.randomUUID().slice(0, 8);
 
   scheduleAutosave(delay = 800) { return recovery.scheduleAutosave(this, delay); }
 

@@ -55,7 +55,8 @@ describe("html viewer payload", () => {
     expect(atob(meta.enc!.salt).length).toBe(16);
     expect(atob(meta.enc!.iv).length).toBe(12);
     // nothing of the document is readable in the clear part
-    expect(JSON.stringify(meta)).not.toContain("box");
+    // (the random base64 salt / iv are left out: they can contain any letters)
+    expect(JSON.stringify({ ...meta, enc: undefined })).not.toContain("box");
     await expect(openDocument(meta, data, "wrong")).rejects.toThrow("パスワードが違います");
     await expect(openDocument(meta, data, "")).rejects.toThrow();
     const r = await openDocument(meta, data, "秘密 pass");
