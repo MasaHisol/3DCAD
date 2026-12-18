@@ -21,6 +21,7 @@ export function scheduleAutosave(app: App, delay = 800) {
 }
 
 export function currentSnapshot(app: App): Snapshot {
+  app.markup?.syncToDocs();
   const asmActive = app.asmDoc || !!app.asm.editingPart;
   // a part edited in place inside the assembly is copied into its assembly document
   let asm = asmActive ? app.asm.doc : null;

@@ -40,6 +40,9 @@ function filesFromArgv(argv) {
   return fileArgs(argv, app.isPackaged).filter((a) => isOpenable(a) && fs.existsSync(a));
 }
 
+/** Viewed files by name (markup sidecars are written next to them). */
+const openedFiles = new Map();
+
 function sendFile(file) {
   if (!win || !rendererReady) {
     pendingFiles.push(file);
@@ -48,7 +51,14 @@ function sendFile(file) {
   try {
     const data = fs.readFileSync(file);
     // viewer: a non-native format, the renderer opens it in the viewer mode unless the user is editing
-    win.webContents.send("open-file", { name: path.basename(file), data: data.toString("base64"), viewer: isViewerFile(file) });
+    openedFiles.set(path.basename(file), file);
+    let markup = null;
+    try {
+      markup = fs.readFileSync(`${file}.markup.json`, "utf8");
+    } catch {
+      /* no markup sidecar */
+    }
+    win.webContents.send("open-file", { name: path.basename(file), data: data.toString("base64"), viewer: isViewerFile(file), markup });
     if (win.isMinimized()) win.restore();
     win.focus();
   } catch (e) {
@@ -288,6 +298,17 @@ if (!app.requestSingleInstanceLock()) {
       } catch {
         return new Response("not found", { status: 404 });
       }
+    });
+    ipcMain.handle("save-sidecar", async (e, { name, json }) => {
+      const src = openedFiles.get(name);
+      let target = src ? `${src}.markup.json` : null;
+      if (!target) {
+        const res = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${name}.markup.json`, filters: [{ name: "Markup", extensions: ["json"] }] });
+        if (res.canceled || !res.filePath) return false;
+        target = res.filePath;
+      }
+      await fs.promises.writeFile(target, json, "utf8");
+      return true;
     });
     ipcMain.handle("print-pdf", async (e, { html, w, h, name }) => {
       const parent = BrowserWindow.fromWebContents(e.sender);

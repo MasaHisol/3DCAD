@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.on("viewer-mode", (_e, on) => cb(!!on));
   },
   /** Vector PDF of the drawing sheets (HTML with one SVG per page). */
+  /** Markup sidecar "<viewed file>.markup.json" written next to the viewed file. */
+  saveSidecar(name, json) {
+    return ipcRenderer.invoke("save-sidecar", { name, json });
+  },
   printPdf(html, w, h, name) {
     return ipcRenderer.invoke("print-pdf", { html, w, h, name });
   },

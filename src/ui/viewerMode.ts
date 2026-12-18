@@ -38,6 +38,7 @@ export const VIEWER_PANELS: ViewerPanel[] = [
   { title: "表示スタイル", ids: ["st-se", "st-s", "st-h", "st-w", "realistic"] },
   { title: "測定・断面", ids: ["measure", "measure-hole", "measure-pcd", "measure-thickness", "measure-clearance", "measure-notes", "section"] },
   { title: "アセンブリ", ids: ["asm-explode", "asm-isolate", "asm-showall", "asm-visibility", "asm-transparent", "asm-bom", "asm-colorby", "asm-views", "asm-interference", "asm-light"] },
+  { title: "マークアップ", ids: ["markup-pin", "markup-freehand", "markup-arrow", "markup-cloud", "markup-dim", "markup-stamp", "markup-list", "markup-report", "markup-save"] },
   { title: "部品の表示", ids: ["view-showall", "view-hidden", "view-states"] },
   { title: "情報", ids: ["vw-tree", "iprops", "pmi-toggle", "vw-help"] },
   { title: "モード", ids: ["vw-edit"] },

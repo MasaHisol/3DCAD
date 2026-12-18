@@ -25,6 +25,7 @@ import type { Rule, RuleResult } from "./rules/engine";
 import { DrawingEnv } from "./drawing/env";
 import { PmiLayer } from "./mbd/layer";
 import { MeasureLayer } from "./viewer/annotations";
+import type { MarkupLayer } from "./markup/layer";
 import type { AssemblyDocument } from "./assembly/types";
 import * as layout from "./app/layout";
 import * as rebuild from "./app/rebuild";
@@ -58,6 +59,7 @@ export class App {
   pmi!: PmiLayer;
   /** Measurement overlays and saved measurement annotations. */
   measure!: MeasureLayer;
+  markup!: MarkupLayer;
   /** Viewer-only mode (editing UI hidden). */
   readonly viewer = new ViewerMode(this);
   /** Display operations (hide / isolate / transparency / colour) with their undo stack, menus and tree. */
@@ -392,7 +394,7 @@ export class App {
    * Viewer mode: shows a file on its own (a STEP / mesh replaces the viewed model instead of
    * being imported into it) and keeps it unmodified (no save prompt).
    */
-  openForViewing(f: File) { return documentIO.openForViewing(this, f); }
+  openForViewing(f: File, sidecar?: string | null) { return documentIO.openForViewing(this, f, sidecar); }
 
   openOrImport(f: File) { return documentIO.openOrImport(this, f); }
 

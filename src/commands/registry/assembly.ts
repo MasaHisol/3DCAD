@@ -7,6 +7,7 @@ import { lazyCommand, loadLazyCommand } from "../features/shared";
 import { startDrive, startExplode } from "../../assembly/motionUi";
 import { colorMenu, openViewsPanel, visibilityMenu } from "../../ui/asmViewUi";
 import { withViewer } from "./types";
+import { MARKUP_PANEL } from "./markup";
 import type { CommandDef, LayoutTab } from "./types";
 
 const ASM = ["assembly"] as const;
@@ -119,6 +120,7 @@ export const ASSEMBLY_TAB: LayoutTab = {
         "asm-bom",
       ],
     },
+    MARKUP_PANEL,
     { title: "書き出し", items: ["asm-step", "asm-drawing"] },
   ],
 };
