@@ -1,4 +1,5 @@
 import { icon } from "./icons";
+import { dialog, type DialogOptions } from "./kit/dialog";
 
 type Attrs = Record<string, string | number | boolean | ((e: never) => void) | undefined | null>;
 
@@ -43,79 +44,10 @@ export function toast(msg: string, kind: "info" | "warn" | "error" | "ok" = "inf
 
 // ------------------------------------------------------------------ modals ---
 
-export interface ModalOptions {
-  title: string;
-  icon?: string;
-  body: HTMLElement;
-  width?: number;
-  buttons?: { label: string; primary?: boolean; onClick?: () => boolean | void | Promise<boolean | void> }[];
-  onClose?: () => void;
-  resizable?: boolean;
-}
-
+// Modals are the kit Dialog (focus trap, Esc / Enter, aria); kept as `modal` for callers.
+export type ModalOptions = DialogOptions;
 export function modal(o: ModalOptions): { close: () => void; el: HTMLElement } {
-  const back = h("div", { class: "modal-back" });
-  const close = () => {
-    back.remove();
-    document.removeEventListener("keydown", onKey, true);
-    o.onClose?.();
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      close();
-    }
-  };
-  document.addEventListener("keydown", onKey, true);
-  const footer = h("div", { class: "modal-foot" });
-  for (const b of o.buttons ?? [{ label: "閉じる", primary: true }]) {
-    footer.appendChild(
-      h(
-        "button",
-        {
-          class: "btn" + (b.primary ? " primary" : ""),
-          onClick: async () => {
-            const r = await b.onClick?.();
-            if (r !== false) close();
-          },
-        },
-        b.label,
-      ),
-    );
-  }
-  const win = h(
-    "div",
-    { class: "modal" + (o.resizable ? " resizable" : ""), role: "dialog", "aria-modal": "true", style: `width:${o.width ?? 520}px` },
-    h("div", { class: "modal-head" }, o.icon ? iconEl(o.icon) : null, h("h2", {}, o.title), h("button", { class: "icon-btn", title: "閉じる", onClick: close, html: icon("close") })),
-    h("div", { class: "modal-body" }, o.body),
-    footer,
-  );
-  back.appendChild(win);
-  back.addEventListener("pointerdown", (e) => {
-    if (e.target === back) close();
-  });
-  document.body.appendChild(back);
-  // drag by header
-  const head = win.querySelector(".modal-head") as HTMLElement;
-  head.addEventListener("pointerdown", (e) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    const r = win.getBoundingClientRect();
-    const ox = e.clientX - r.left, oy = e.clientY - r.top;
-    win.style.position = "fixed";
-    win.style.margin = "0";
-    const mv = (ev: PointerEvent) => {
-      win.style.left = `${ev.clientX - ox}px`;
-      win.style.top = `${ev.clientY - oy}px`;
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", mv);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", mv);
-    window.addEventListener("pointerup", up);
-  });
-  (win.querySelector("input, select, button.primary") as HTMLElement | null)?.focus();
-  return { close, el: win };
+  return dialog(o);
 }
 
 export function confirmDialog(title: string, message: string, okLabel = "OK"): Promise<boolean> {

@@ -1,4 +1,5 @@
 import { closeMenus, h, modal, toast } from "../ui/dom";
+import { checkboxField, selectField } from "../ui/kit/fields";
 import { runKey, shortcutCommand } from "../commands/registry";
 import { NAV_PRESETS, type NavPreset } from "../viewer/viewport";
 import { openCommandSearch } from "../ui/commandSearch";
@@ -28,20 +29,19 @@ export function saveSettings(app: App) {
 }
 
 export function openSettings(app: App) {
-  const sel = h("select", { class: "field-input" });
-  for (const p of NAV_PRESETS) sel.appendChild(h("option", { value: p.id, selected: p.id === app.vp.navPreset }, p.label));
   const help = h("p", { class: "muted" });
-  const upd = () => (help.textContent = NAV_PRESETS.find((p) => p.id === sel.value)!.help + "。ホイール: ズーム、Alt+左ドラッグ: オービット (共通)");
-  sel.addEventListener("change", upd);
-  upd();
-  const wheel = h("input", { type: "checkbox", checked: app.vp.invertWheel });
+  const upd = (v: string) => (help.textContent = NAV_PRESETS.find((p) => p.id === v)!.help + "。ホイール: ズーム、Alt+左ドラッグ: オービット (共通)");
+  const preset = selectField({ label: "操作プリセット", options: NAV_PRESETS.map((p) => ({ value: p.id, label: p.label })), value: app.vp.navPreset, onChange: upd });
+  const sel = preset.select;
+  upd(sel.value);
+  const wheel = checkboxField({ label: "ホイールのズーム方向を反転", value: app.vp.invertWheel, onChange: () => {} }).input;
   const body = h(
     "div",
     { class: "settings" },
     h("h3", {}, "マウス操作"),
-    h("label", { class: "field" }, h("span", { class: "field-label" }, "操作プリセット"), h("span", { class: "field-ctl" }, sel)),
+    preset.el,
     help,
-    h("label", { class: "field check" }, wheel, h("span", {}, "ホイールのズーム方向を反転")),
+    wheel.parentElement!,
     h("p", { class: "muted" }, "普段お使いの CAD に合わせて選ぶと、同じ感覚で画面を操作できます。"),
   );
   modal({
