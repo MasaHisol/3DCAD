@@ -394,7 +394,7 @@ export class App {
    * Viewer mode: shows a file on its own (a STEP / mesh replaces the viewed model instead of
    * being imported into it) and keeps it unmodified (no save prompt).
    */
-  openForViewing(f: File) { return documentIO.openForViewing(this, f); }
+  openForViewing(f: File, sidecar?: string | null) { return documentIO.openForViewing(this, f, sidecar); }
 
   openOrImport(f: File) { return documentIO.openOrImport(this, f); }
 

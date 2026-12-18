@@ -183,7 +183,7 @@ export function mount(app: App, root: HTMLElement) {
   app.setModelTool();
   app.installKeys();
   window.addEventListener("beforeunload", (e) => {
-    if (app.store.dirty) e.preventDefault();
+    if (app.store.dirty || app.markup?.dirty) e.preventDefault();
   });
   app.asm.store.on((r) => {
     if (r === "refs") return;

@@ -11,6 +11,7 @@ import { addReply, canTransition, createMarkup, filterMarkup, loadMarkup, resolv
 import { markupCsv, markupReportHtml } from "../src/markup/report";
 import { History } from "../src/core/history";
 import type { MarkupItem, MarkupView } from "../src/markup/types";
+import { isSidecarName, parseSidecar, sidecarJson, sidecarName } from "../src/markup/sidecar";
 
 const view: MarkupView = { target: [0, 0, 0], quat: [0, 0, 0, 1], height: 100 };
 const pin = (items: MarkupItem[], text: string, author = "A") => createMarkup(items, { kind: "pin", anchor: { type: "point", point: [1, 2, 3] }, view, author, text }, "2026-01-01T00:00:00.000Z");
@@ -47,6 +48,19 @@ describe("markup model", () => {
     expect(back).toEqual(items);
     expect(loadMarkup(undefined)).toEqual([]);
     expect(loadMarkup({ items: "x" })).toEqual([]);
+  });
+
+  it("round-trips a sidecar for non-native viewed files", () => {
+    const items: MarkupItem[] = [];
+    items.push(pin(items, "a"));
+    setStatus(items[0], "resolved", "B");
+    expect(sidecarName("bracket.step")).toBe("bracket.step.markup.json");
+    expect(isSidecarName("Bracket.STEP.MARKUP.JSON")).toBe(true);
+    expect(isSidecarName("part.3dcp")).toBe(false);
+    const back = parseSidecar(sidecarJson("bracket.step", items));
+    expect(back).toEqual({ source: "bracket.step", items });
+    expect(parseSidecar('{"format":"3dcad-part"}')).toBeNull();
+    expect(parseSidecar("not json")).toBeNull();
   });
 
   it("writes CSV and the report", () => {

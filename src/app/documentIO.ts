@@ -1,4 +1,5 @@
 import { validatePart } from "../core/validate";
+import { confirmMarkup, isSidecarName, loadSidecarFor, openSidecarText } from "../markup/sidecar";
 import * as THREE from "three";
 import { ORIGIN_PLANES, newDocument as newPartDocument, uid } from "../core/document";
 import type { PartDocument, SketchFeature } from "../core/types";
@@ -53,6 +54,7 @@ export function fileMenu(app: App, anchor: HTMLElement) {
 }
 
 export async function confirmDiscard(app: App): Promise<boolean> {
+  if (!(await confirmMarkup(app))) return false;
   const dirty = app.asmDoc || app.asm.editingPart ? app.asm.store.dirty || app.store.dirty : app.store.dirty && app.store.doc.features.length > 0;
   if (!dirty) return true;
   return confirmDialog("変更の破棄", "保存されていない変更があります。破棄して続行しますか?", "破棄して続行");
@@ -146,7 +148,9 @@ export async function importFile(app: App) {
  * Viewer mode: shows a file on its own (a STEP / mesh replaces the viewed model instead of
  * being imported into it) and keeps it unmodified (no save prompt).
  */
-export async function openForViewing(app: App, f: File) {
+export async function openForViewing(app: App, f: File, sidecar?: string | null) {
+  if (!(await confirmMarkup(app))) return;
+  if (isSidecarName(f.name)) return void openSidecarText(app, await f.text());
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
   if (!["3dcp", "3dca", "json"].includes(ext)) {
     app.leaveAssembly();
@@ -159,11 +163,16 @@ export async function openForViewing(app: App, f: File) {
   app.store.dirty = false;
   app.asm.store.dirty = false;
   app.titleEl.textContent = f.name;
+  // non-native files keep their markup in a sidecar "<file>.markup.json"
+  app.markup.source = ["3dcp", "3dca", "json"].includes(ext) ? null : f.name;
+  if (app.markup.source) loadSidecarFor(app, f.name, sidecar);
 }
 
 export async function openOrImport(app: App, f: File) {
   document.querySelector(".welcome")?.remove();
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  if (isSidecarName(f.name)) return void openSidecarText(app, await f.text());
+  if (["3dcp", "3dca"].includes(ext) && !(await confirmMarkup(app))) return;
   try {
     if (ext === "3dca" || (ext === "json" && (await f.text()).includes('"3dcad-assembly"'))) {
       app.loadAssembly(JSON.parse(await f.text()) as AssemblyDocument, f.name);
@@ -247,6 +256,7 @@ export async function save(app: App, as = false) {
     download(name, JSON.stringify(app.asm.doc), "application/json");
     app.asm.store.fileHandleName = name;
     app.asm.store.dirty = false;
+    if (app.markup) app.markup.dirty = false;
     app.refreshUI();
     app.opLog.add({ kind: "info", id: "save", params: "assembly" });
     app.scheduleAutosave(0);

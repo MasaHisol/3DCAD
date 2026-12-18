@@ -26,6 +26,8 @@ export class MarkupLayer {
   dirty = false;
   /** Number of anchor re-resolutions done (tests). */
   reresolved = 0;
+  /** Non-native file viewed in the viewer mode (STEP, STL …): markup is saved as its sidecar. */
+  source: string | null = null;
   onChange: (() => void) | null = null;
   onPinClick: ((id: string) => void) | null = null;
   private lastBodies: unknown = null;
@@ -58,6 +60,15 @@ export class MarkupLayer {
     } catch {
       /* storage unavailable */
     }
+  }
+
+  /** Replace the current document's markup (sidecar loaded): not an undo step, not dirty. */
+  replaceItems(items: MarkupItem[]) {
+    if (this.isAsm) this.asm = items;
+    else this.part = items;
+    this.lastBodies = null;
+    this.dirty = false;
+    this.changed();
   }
 
   private load(which: "part" | "asm", notify = true) {

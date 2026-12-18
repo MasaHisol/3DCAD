@@ -13,6 +13,7 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1400, height: 860 }, acceptDownloads: true });
+page.setDefaultTimeout(60000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 let failed = 0;
@@ -132,6 +133,68 @@ try {
   check("PDF produced", pdf.subarray(0, 4).toString() === "%PDF" && pdf.length > 20000, `${pdf.length} bytes`);
   await page.evaluate(() => window.cad.finishCommand(window.cad.command, true));
 
+
+  // ---- unsaved markup prompt (normal mode): cancel keeps it, the wording names the markup
+  await page.evaluate(() => window.cad.commands.run("markup-pin"));
+  await page.evaluate((p) => window.cad.command.place(p, null, "未保存の指摘"), await facePick(0));
+  await page.evaluate(() => window.cad.finishCommand(window.cad.command, true));
+  check("markup marked unsaved", await page.evaluate(() => window.cad.markup.dirty));
+  await page.evaluate(() => {
+    window.__guard = window.cad.confirmDiscard();
+  });
+  await page.waitForSelector(".confirm-msg");
+  check("unsaved prompt names the markup", /マークアップ/.test(await page.locator(".confirm-msg").innerText()));
+  await page.getByRole("button", { name: "キャンセル" }).click();
+  await page.waitForFunction(() => /破棄/.test(document.querySelector(".confirm-msg")?.textContent ?? ""));
+  await page.getByRole("button", { name: "キャンセル" }).click();
+  check("cancel keeps the markup", (await page.evaluate(() => window.__guard)) === false && (await page.evaluate(() => window.cad.markup.dirty)));
+  // "保存" saves the document with the markup
+  await page.evaluate(() => {
+    window.__guard = window.cad.confirmDiscard();
+  });
+  await page.waitForSelector(".confirm-msg");
+  const [docDl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "保存", exact: true }).click()]);
+  const saved = JSON.parse(readFileSync(await docDl.path(), "utf8"));
+  check("save from the prompt writes the markup into the document", (await page.evaluate(() => window.__guard)) === true && saved.markup?.items?.length === 5 && !(await page.evaluate(() => window.cad.markup.dirty)), String(saved.markup?.items?.length));
+
+  // ---- viewer mode, STEP file: sidecar save / prompt / automatic reload
+  const step = readFileSync(new URL("../tests/fixtures/assembly-colors.step", import.meta.url)).toString("base64");
+  const openStep = () =>
+    page.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      window.__open = window.cad.viewer.open(new File([bytes], "assembly-colors.step"));
+      return undefined;
+    }, step);
+  await page.evaluate(() => window.cad.viewer.enter());
+  await openStep();
+  await page.evaluate(() => window.__open);
+  await page.waitForFunction(() => window.cad.bodies.length === 3, null, { timeout: 120000 });
+  await settle();
+  check("viewed STEP: markup source set, no markup", await page.evaluate(() => window.cad.markup.source === "assembly-colors.step" && window.cad.markup.items().length === 0));
+  check("markup tools on the viewer tab", await page.evaluate(() => ["markup-pin", "markup-list", "markup-save"].every((c) => document.querySelector(`.rb-btn[data-cmd="${c}"]`))));
+  await page.evaluate(() => window.cad.commands.run("markup-pin"));
+  const vp = await page.evaluate(() => {
+    const b = window.cad.pickBodies[0];
+    return { kind: "face", body: 0, index: 0, point: b.faces[0].center };
+  });
+  await page.evaluate((p) => window.cad.command.place(p, null, "STEP への指摘"), vp);
+  await page.evaluate(() => window.cad.finishCommand(window.cad.command, true));
+  const [sc] = await Promise.all([page.waitForEvent("download"), page.locator('.rb-btn[data-cmd="markup-save"]').click()]);
+  const side = JSON.parse(readFileSync(await sc.path(), "utf8"));
+  check("sidecar saved", sc.suggestedFilename() === "assembly-colors.step.markup.json" && side.format === "3dcad-markup" && side.markup.items[0].text === "STEP への指摘", sc.suggestedFilename());
+  // add another, reopen the same file: the prompt offers the sidecar, saving continues
+  await page.evaluate(() => window.cad.commands.run("markup-pin"));
+  await page.evaluate((p) => window.cad.command.place(p, null, "2 件目"), vp);
+  await page.evaluate(() => window.cad.finishCommand(window.cad.command, true));
+  await openStep();
+  await page.waitForSelector(".confirm-msg");
+  check("viewer prompt offers the sidecar", /markup\.json/.test(await page.locator(".confirm-msg").innerText()));
+  await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "保存", exact: true }).click()]);
+  await page.evaluate(() => window.__open);
+  await page.waitForFunction(() => window.cad.bodies.length === 3, null, { timeout: 120000 });
+  await settle();
+  const re = await page.evaluate(() => ({ n: window.cad.markup.items().map((x) => x.text), dirty: window.cad.markup.dirty }));
+  check("same-named sidecar loaded automatically", re.n.join() === "STEP への指摘,2 件目" && !re.dirty, JSON.stringify(re));
 } catch (e) {
   check("run", false, e.message);
 } finally {

@@ -81,6 +81,7 @@ export class MarkupListCommand implements Command {
         { class: "btn-row" },
         h("button", { class: "btn", onClick: () => ((L.visible = !L.visible), L.draw(), this.render()) }, iconEl(L.visible ? "eyeOff" : "eye"), L.visible ? "隠す" : "表示"),
         h("button", { class: "btn", "data-markup": "csv", onClick: () => exportMarkupCsv(this.app) }, iconEl("export"), "CSV"),
+        h("button", { class: "btn", "data-markup": "save", title: "マークアップを保存", onClick: () => void import("./sidecar").then((m) => m.saveMarkup(this.app)) }, iconEl("save"), L.source ? "別ファイルに保存" : "保存"),
         h("button", { class: "btn", "data-markup": "pdf", onClick: () => void exportMarkupPdf(this.app) }, iconEl("export"), "PDF レポート"),
       ),
     );

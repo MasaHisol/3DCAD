@@ -26,7 +26,13 @@ export const MARKUP_COMMANDS: CommandDef[] = [
   tool("markup-stamp", "スタンプ", "check", "承認・差戻しのスタンプを押します。"),
   tool("markup-list", "指摘一覧", "menu", "指摘の一覧 (絞り込み・状態変更・返信・該当箇所へ移動・CSV / PDF)。"),
   { ...tool("markup-report", "指摘レポート", "export", "指摘ごとのスクリーンショット付きレポートを PDF で出力します。"), run: (app) => void import("../../markup/exporting").then((m) => m.exportMarkupPdf(app)), active: undefined },
+  {
+    ...tool("markup-save", "マークアップを保存", "save", "マークアップを保存します (自社形式はファイルと一緒に、STEP などは「<ファイル名>.markup.json」として別ファイルに保存)。"),
+    dynamicLabel: (app) => (app.markup?.source ? "マークアップを別ファイルに保存" : "マークアップを保存"),
+    run: (app) => void import("../../markup/sidecar").then((m) => m.saveMarkup(app)),
+    active: undefined,
+  },
 ];
 
 /** Ribbon panel (inspect tab, assembly tab). */
-export const MARKUP_PANEL: LayoutPanel = { title: "マークアップ", items: ["markup-pin", { stack: ["markup-freehand", "markup-arrow", "markup-cloud"] }, { stack: ["markup-dim", "markup-stamp"] }, { stack: ["markup-list", "markup-report"] }] };
+export const MARKUP_PANEL: LayoutPanel = { title: "マークアップ", items: ["markup-pin", { stack: ["markup-freehand", "markup-arrow", "markup-cloud"] }, { stack: ["markup-dim", "markup-stamp"] }, { stack: ["markup-list", "markup-report", "markup-save"] }] };
