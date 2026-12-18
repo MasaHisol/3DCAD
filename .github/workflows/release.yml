@@ -4,6 +4,15 @@ name: Desktop app
 #  - Manual run (Actions > Desktop app > Run workflow): installers are attached
 #    to the run as downloadable artifacts.
 #  - Pushing a tag such as v0.1.0: additionally publishes a GitHub Release.
+#
+# Code signing (docs/code-signing.md) is used only when the secrets exist;
+# without them the installers are built unsigned exactly as before.
+#  - Windows (certificate):  WIN_CSC_LINK (base64 .pfx), WIN_CSC_KEY_PASSWORD
+#  - Windows (Azure Trusted Signing, alternative): secrets AZURE_TENANT_ID,
+#    AZURE_CLIENT_ID, AZURE_CLIENT_SECRET + variables AZURE_SIGN_ENDPOINT,
+#    AZURE_SIGN_ACCOUNT, AZURE_SIGN_PROFILE, AZURE_SIGN_PUBLISHER
+#  - macOS: MAC_CSC_LINK (base64 .p12), MAC_CSC_KEY_PASSWORD; notarization also
+#    needs APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
 on:
   workflow_dispatch:
   push:
@@ -11,6 +20,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -28,6 +41,10 @@ jobs:
             target: --linux
             name: linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,10 +55,72 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Package
-        run: npx electron-builder ${{ matrix.target }} --publish never
         env:
-          # unsigned builds (no code-signing certificate configured)
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          TARGET: ${{ matrix.target }}
+          WIN_CSC_LINK_B64: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD_S: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_TENANT_ID_S: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID_S: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET_S: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          AZURE_SIGN_PUBLISHER: ${{ vars.AZURE_SIGN_PUBLISHER }}
+          MAC_CSC_LINK_B64: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD_S: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID_S: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD_S: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID_S: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          # never let electron-builder pick up a stray identity: everything is explicit
+          unset CSC_LINK CSC_KEY_PASSWORD WIN_CSC_LINK WIN_CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID || true
+          extra=()
+          mode="unsigned"
+          cert="$RUNNER_TEMP/sign-cert"
+          case "$RUNNER_OS" in
+            Windows)
+              if [ -n "$WIN_CSC_LINK_B64" ]; then
+                printf '%s' "$WIN_CSC_LINK_B64" | base64 -d > "$cert.pfx"
+                export WIN_CSC_LINK="$cert.pfx" WIN_CSC_KEY_PASSWORD="$WIN_CSC_KEY_PASSWORD_S"
+                mode="signed (certificate)"
+              elif [ -n "$AZURE_CLIENT_SECRET_S" ] && [ -n "$AZURE_SIGN_ENDPOINT" ]; then
+                export AZURE_TENANT_ID="$AZURE_TENANT_ID_S" AZURE_CLIENT_ID="$AZURE_CLIENT_ID_S" AZURE_CLIENT_SECRET="$AZURE_CLIENT_SECRET_S"
+                extra+=("-c.win.azureSignOptions.endpoint=$AZURE_SIGN_ENDPOINT"
+                        "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGN_ACCOUNT"
+                        "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGN_PROFILE"
+                        "-c.win.azureSignOptions.publisherName=$AZURE_SIGN_PUBLISHER")
+                mode="signed (Azure Trusted Signing)"
+              fi
+              ;;
+            macOS)
+              if [ -n "$MAC_CSC_LINK_B64" ]; then
+                printf '%s' "$MAC_CSC_LINK_B64" | base64 --decode > "$cert.p12"
+                export CSC_LINK="$cert.p12" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD_S"
+                mode="signed"
+                if [ -n "$APPLE_ID_S" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD_S" ] && [ -n "$APPLE_TEAM_ID_S" ]; then
+                  # electron-builder notarizes automatically when these are set
+                  export APPLE_ID="$APPLE_ID_S" APPLE_APP_SPECIFIC_PASSWORD="$APPLE_APP_SPECIFIC_PASSWORD_S" APPLE_TEAM_ID="$APPLE_TEAM_ID_S"
+                  mode="signed + notarized"
+                else
+                  extra+=("-c.mac.notarize=false")
+                fi
+              fi
+              ;;
+          esac
+          if [ "$mode" = "unsigned" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          echo "Code signing: $mode"
+          echo "### ${{ matrix.name }}: code signing — $mode" >> "$GITHUB_STEP_SUMMARY"
+          npx electron-builder $TARGET --publish never ${extra[@]+"${extra[@]}"}  # safe with set -u on macOS bash 3.2
+          rm -f "$cert.pfx" "$cert.p12"
+      - name: Verify signature
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          app=$(ls -d release/mac*/*.app | head -n 1)
+          codesign --verify --deep --strict --verbose=2 "$app" && spctl -a -vvv -t exec "$app" || echo "::notice::app is not signed/notarized (expected without secrets)"
       - uses: actions/upload-artifact@v4
         with:
           name: 3DCAD-Studio-${{ matrix.name }}
@@ -55,6 +134,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:

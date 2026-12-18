@@ -13,7 +13,7 @@ import { ALL_LESSONS, CURRICULUM, EXERCISES, GLOSSARY, findLesson } from "../src
 import { blockStarter, pinAssemblyStarter, plateStarter } from "../src/learn/starters";
 import { features, has, usesUserParam } from "../src/learn/checks";
 import type { LearnState } from "../src/learn/types";
-import ribbonSrc from "../src/ui/ribbonTabs.ts?raw";
+import { COMMAND_DEFS, RIBBON_LAYOUT } from "../src/commands/registry";
 import asmSrc from "../src/assembly/env.ts?raw";
 import drawingSrc from "../src/drawing/env.ts?raw";
 
@@ -77,12 +77,9 @@ describe("curriculum", () => {
   });
 
   it("only points at ribbon commands and tabs that exist", () => {
-    const src = [ribbonSrc, asmSrc, drawingSrc].join("\n");
-    const known = new Set<string>();
-    for (const m of src.matchAll(/id: "([\w-]+)"/g)) known.add(m[1]);
-    for (const m of src.matchAll(/\bcmd\("([\w-]+)"/g)) known.add(m[1]);
-    for (const m of src.matchAll(/\bsk\("([\w-]+)"/g)) known.add(`sk-${m[1]}`);
-    for (const m of src.matchAll(/\bt\("([\w-]+)"/g)) known.add(`dw-${m[1]}`);
+    // ribbon tabs and commands (registry) and other literal ids of the environments
+    const known = new Set<string>([...COMMAND_DEFS.map((d) => d.id), ...RIBBON_LAYOUT.map((t) => t.id)]);
+    for (const m of [asmSrc, drawingSrc].join("\n").matchAll(/id: "([\w-]+)"/g)) known.add(m[1]);
     for (const l of ALL_LESSONS)
       for (const s of l.steps) {
         if (s.tab) expect(known.has(s.tab), `${l.id}: tab ${s.tab}`).toBe(true);

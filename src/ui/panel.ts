@@ -1,5 +1,6 @@
 import { evaluate, formatNumber } from "../core/expr";
 import { h, iconEl } from "./dom";
+import { checkboxField, selectField } from "./kit/fields";
 
 // Inventor-style property panel shown while a command is active.
 
@@ -40,7 +41,7 @@ export class PropertyPanel {
       { class: "pp-head" },
       iconEl(iconName),
       h("span", { class: "pp-title" }, title),
-      h("button", { class: "icon-btn", title: "閉じる", onClick: () => cb.onCancel(), html: iconEl("close").outerHTML }),
+      h("button", { class: "icon-btn", title: "閉じる", "aria-label": "閉じる", onClick: () => cb.onCancel(), html: iconEl("close").outerHTML }),
     );
     this.el = h("div", { class: "prop-panel", role: "dialog", "aria-label": title }, head, this.body, this.errorEl, foot);
     host.appendChild(this.el);
@@ -98,7 +99,8 @@ export class PropertyPanel {
         "button",
         {
           class: "pp-sec-head",
-          onClick: () => sec.classList.toggle("collapsed"),
+          "aria-expanded": String(!collapsed),
+          onClick: (e: MouseEvent) => (e.currentTarget as HTMLElement).setAttribute("aria-expanded", String(!sec.classList.toggle("collapsed"))),
         },
         iconEl("chevronDown", "chev"),
         title,
@@ -166,11 +168,9 @@ export class PropertyPanel {
   }
 
   select(parent: HTMLElement, label: string, options: { value: string; label: string }[], value: string, onChange: (v: string) => void): HTMLSelectElement {
-    const sel = h("select", { class: "field-input" });
-    for (const o of options) sel.appendChild(h("option", { value: o.value, selected: o.value === value }, o.label));
-    sel.addEventListener("change", () => onChange(sel.value));
-    parent.appendChild(h("label", { class: "field" }, h("span", { class: "field-label" }, label), h("span", { class: "field-ctl" }, sel)));
-    return sel;
+    const f = selectField({ label, options, value, onChange });
+    parent.appendChild(f.el);
+    return f.select;
   }
 
   toggles(parent: HTMLElement, label: string, options: { value: string; icon: string; title: string }[], value: string, onChange: (v: string) => void) {
@@ -202,10 +202,9 @@ export class PropertyPanel {
   }
 
   checkbox(parent: HTMLElement, label: string, value: boolean, onChange: (v: boolean) => void): HTMLInputElement {
-    const cb = h("input", { type: "checkbox", checked: value });
-    cb.addEventListener("change", () => onChange(cb.checked));
-    parent.appendChild(h("label", { class: "field check" }, cb, h("span", {}, label)));
-    return cb;
+    const f = checkboxField({ label, value, onChange });
+    parent.appendChild(f.el);
+    return f.input;
   }
 
   /** A selection box: shows count, activates picking when clicked. */

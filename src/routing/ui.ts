@@ -22,7 +22,7 @@ class RouteCurve extends THREE.Curve<THREE.Vector3> {
     super();
     this.total = segs.reduce((a, s) => a + s.length, 0);
   }
-  getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
+  override getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
     let s = t * this.total;
     for (const seg of this.segs) {
       if (s <= seg.length || seg === this.segs[this.segs.length - 1]) {

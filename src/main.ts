@@ -1,6 +1,8 @@
 import "./styles.css";
+import "./ui/kit/tokens.css";
 import { App } from "./app";
 import { viewerRequested } from "./ui/viewerMode";
+import { rememberPath } from "./app/fileArchive";
 
 // Toolbar-style buttons must not keep keyboard focus after a mouse click,
 // otherwise Enter (OK) / Space would re-trigger the last clicked command.
@@ -40,20 +42,21 @@ if (viewerRequested(location.search)) app.viewer.enter();
 // Desktop app: files opened from the OS (double-click a .3dcp / .3dca, "open with")
 interface DesktopBridge {
   platform: string;
-  onOpenFile(cb: (f: { name: string; data: string; viewer?: boolean }) => void): void;
+  onOpenFile(cb: (f: { name: string; path?: string; data: string; viewer?: boolean; markup?: string | null }) => void): void;
   onViewerMode?(cb: (on: boolean) => void): void;
 }
 const desktop = (window as unknown as { desktop?: DesktopBridge }).desktop;
 if (desktop) {
   document.documentElement.classList.add("desktop", `os-${desktop.platform}`);
-  desktop.onOpenFile(({ name, data, viewer }) => {
+  desktop.onOpenFile(({ name, path, data, viewer, markup }) => {
+    if (path) rememberPath(name, path);
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     const file = new File([bytes], name);
     // a double-clicked STEP / STL …: view it, unless the user is editing (then import as before)
     const editing = app.store.dirty || app.asm.store.dirty;
     if (app.viewer.active || (viewer && !editing)) {
       if (!app.viewer.active) app.viewer.enter();
-      void app.openForViewing(file);
+      void app.viewer.open(file, markup);
     } else void app.openOrImport(file);
   });
   desktop.onViewerMode?.((on) => app.viewer.toggle(on));

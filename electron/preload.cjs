@@ -12,7 +12,15 @@ contextBridge.exposeInMainWorld("desktop", {
   onViewerMode(cb) {
     ipcRenderer.on("viewer-mode", (_e, on) => cb(!!on));
   },
+  /** Saves a document atomically (asks for a path when `path` is unknown); resolves to the path or null. */
+  saveFile(name, data, path) {
+    return ipcRenderer.invoke("save-file", { name, data, path });
+  },
   /** Vector PDF of the drawing sheets (HTML with one SVG per page). */
+  /** Markup sidecar "<viewed file>.markup.json" written next to the viewed file. */
+  saveSidecar(name, json) {
+    return ipcRenderer.invoke("save-sidecar", { name, json });
+  },
   printPdf(html, w, h, name) {
     return ipcRenderer.invoke("print-pdf", { html, w, h, name });
   },

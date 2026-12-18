@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { EDIT_ONLY, NATIVE_EXTS, VIEWER_EXTS, VIEWER_PANELS, fileExt, isViewerFile, registerViewerCommand, viewerAllowsKey, viewerCommandIds, viewerRequested } from "../src/ui/viewerMode";
-import { RIBBON_SOURCES, ribbonSection, scanRibbonIds } from "../src/help/scan";
+import { COMMAND_DEFS } from "../src/commands/registry";
 import { IMPORT_EXTS } from "../src/app";
 
 const require = createRequire(import.meta.url);
@@ -68,7 +68,7 @@ describe("file-extension routing", () => {
 });
 
 describe("viewer command list", () => {
-  const known = new Set(RIBBON_SOURCES.flatMap(([f, re]) => scanRibbonIds(ribbonSection(readFileSync(f, "utf8"), re))).map((c) => c.id));
+  const known = new Set(COMMAND_DEFS.filter((d) => d.ribbon !== false).map((c) => c.id));
 
   it("lists existing viewing commands only", () => {
     const ids = viewerCommandIds();

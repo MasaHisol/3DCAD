@@ -1,6 +1,6 @@
 // Display state of viewed items (part bodies or assembly components): hidden,
 // see-through and colour overrides. Pure helpers; every operation returns a new
-// state so the before / after pair can go on the view undo stack (viewUndo.ts).
+// state so the before / after pair can become a "view" step in the document history (history.ts).
 
 export interface ViewSt {
   hidden: string[];

@@ -39,8 +39,8 @@ export class SectionPanel {
     hatch.addEventListener("change", () => ((this.state.hatch = hatch.checked), this.apply()));
     this.el = h(
       "div",
-      { class: "section-panel section-panel3", "data-testid": "section-panel" },
-      h("div", { class: "sec-head" }, iconEl("section"), h("strong", {}, "断面図"), h("span", { class: "sec-gap" }), h("button", { class: "icon-btn", title: "断面図を終了", onClick: () => app.toggleSectionView() }, iconEl("close"))),
+      { class: "section-panel section-panel3", "data-testid": "section-panel", role: "region", "aria-label": "断面図" },
+      h("div", { class: "sec-head" }, iconEl("section"), h("strong", {}, "断面図"), h("span", { class: "sec-gap" }), h("button", { class: "icon-btn", title: "断面図を終了", "aria-label": "断面図を終了", onClick: () => app.toggleSectionView() }, iconEl("close"))),
       ...rows,
       h(
         "div",

@@ -1,0 +1,24 @@
+{
+  "$comment": "Performance and size budgets checked by scripts/perf-report.mjs (CI job 'perf'). Sizes in bytes, timings in ms. A size over budget*(1+sizeTolerance) fails CI; timings over budget*(1+timingTolerance) only warn (shared CI runners are noisy). Raise a number in the same PR when an increase is intended. See docs/ci.md.",
+  "sizeTolerance": 0.05,
+  "timingTolerance": 0.5,
+  "size": {
+    "totalBytes": 100000000,
+    "jsBytes": 12500000,
+    "wasmBytes": 78000000,
+    "mainChunkBytes": 850000
+  },
+  "timing": {
+    "startup.normal.modelMs": 8000,
+    "startup.viewer.modelMs": 6000,
+    "view.coldOpenMs": 6000,
+    "view.orbitFps": { "min": 10 },
+    "rebuild.full rebuild (cold)": 4000,
+    "rebuild.(a) edit last feature": 1000
+  },
+  "bench": {
+    "startupRuns": 3,
+    "viewArgs": ["--brackets=50", "--pins=200", "--frames=10"],
+    "rebuildFeatures": "30"
+  }
+}

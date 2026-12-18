@@ -1,16 +1,21 @@
 // Data exchange on the kernel side: shape healing, STEP with names / colours /
 // assembly structure (XCAF writer + text metadata reader), and IGES (built
 // from / converted to plain NURBS data, see src/io/iges.ts).
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import * as R from "replicad";
+import type { Geom_BSplineCurve, Geom_ConicalSurface, Geom_BSplineSurface, Geom_Surface, gp_Ax3, gp_Trsf, gp_XYZ, NCollection_Array1_double, NCollection_Array1_int, Quantity_ColorRGBA, TDF_Label, TDocStd_Document, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, TopoDS_Wire } from "replicad-opencascadejs";
 import { chainLoops, curveRange, evalCurve, evalSurface, expandKnots, interpolate, knotMults, reverseCurve, revolveSurface, surfaceRange, type NurbsCurve, type NurbsSurface, type P3 } from "../io/nurbs";
 import { escapeIgesName, unescapeName, type IgesBody, type IgesFace, type IgesModel } from "../io/iges";
 import { invRigid, matchSolids, readStepMeta, stepLeaves, type Mat4 } from "../io/stepmeta";
 import { extKernel, xdocLeaves, type ExtHealResult, type XDoc } from "./ext";
 
 type Shape = R.Shape3D;
-const oc = () => R.getOC() as any;
+/** A replicad shape or a raw OCCT shape. */
+type ShapeLike = R.AnyShape | TopoDS_Shape;
+const rawShape = (s: ShapeLike): TopoDS_Shape => (s instanceof R.Shape ? s.wrapped : s);
+/** Anything with X/Y/Z accessors (gp_Pnt, gp_Dir, gp_Vec, gp_XYZ). */
+type XYZLike = Pick<gp_XYZ, "X" | "Y" | "Z">;
+const oc = () => R.getOC();
 const progress = () => new (oc().Message_ProgressRange)();
 
 /** Metadata attached to a body (STEP / IGES names and colours). */
@@ -45,11 +50,11 @@ export interface HealReport {
   tolerance: number;
 }
 
-function iter(shape: any, kind: "face" | "shell" | "solid" | "edge" | "vertex"): any[] {
+function iter(shape: TopoDS_Shape, kind: "face" | "shell" | "solid" | "edge" | "vertex"): TopoDS_Shape[] {
   return [...R.iterTopo(shape, kind)];
 }
 
-function isValid(shape: any): boolean {
+function isValid(shape: TopoDS_Shape): boolean {
   try {
     return new (oc().BRepCheck_Analyzer)(shape, true, false).IsValid();
   } catch {
@@ -57,7 +62,7 @@ function isValid(shape: any): boolean {
   }
 }
 
-function faceArea(f: any): number {
+function faceArea(f: TopoDS_Shape): number {
   try {
     return Math.abs(R.measureArea(R.cast(f) as never));
   } catch {
@@ -65,14 +70,14 @@ function faceArea(f: any): number {
   }
 }
 
-function freeEdgeCount(shape: any): number {
+function freeEdgeCount(shape: TopoDS_Shape): number {
   // an edge used once is free (open boundary); a seam is used twice by its face; degenerated edges don't count
   const O = oc();
   const count = new Map<number, number>();
   for (const f of iter(shape, "face"))
     for (const e of explore(f, "TopAbs_EDGE")) {
       if (O.BRep_Tool.Degenerated(O.TopoDS.Edge(e))) continue;
-      const h = (R.cast(e) as any).hashCode as number;
+      const h = R.cast(e).hashCode;
       count.set(h, (count.get(h) ?? 0) + 1);
     }
   let n = 0;
@@ -80,7 +85,7 @@ function freeEdgeCount(shape: any): number {
   return n;
 }
 
-function shortEdgeCount(shape: any, tol: number): number {
+function shortEdgeCount(shape: TopoDS_Shape, tol: number): number {
   let n = 0;
   for (const e of iter(shape, "edge")) {
     try {
@@ -98,15 +103,15 @@ function shortEdgeCount(shape: any, tol: number): number {
  * fixes wires (small edges, gaps, missing pcurves) and face / shell
  * orientation, and closes shells into solids. Returns solids and open shells.
  */
-export function healShape(input: any, tolerance = 0.01): { shapes: Shape[]; report: HealReport } {
+export function healShape(input: ShapeLike, tolerance = 0.01): { shapes: Shape[]; report: HealReport } {
   const O = oc();
-  const raw = (input as { wrapped?: unknown }).wrapped ?? input;
+  const raw = rawShape(input);
   const validBefore = isValid(raw);
   const faces = iter(raw, "face");
   const minArea = tolerance * tolerance;
   let tinyFaces = 0;
   const sew = new O.BRepBuilderAPI_Sewing(tolerance, true, true, true, false);
-  const kept: any[] = [];
+  const kept: TopoDS_Face[] = [];
   for (const f of faces) {
     if (faceArea(f) < minArea) {
       tinyFaces++;
@@ -142,9 +147,9 @@ export function healShape(input: any, tolerance = 0.01): { shapes: Shape[]; repo
   let solidsMade = 0, openShells = 0;
   const shells = iter(sewed, "shell");
   // faces outside any shell (a single closed face such as a sphere comes back alone) get their own shell
-  const inShell = new Set(shells.flatMap((sh) => iter(sh, "face").map((f) => (R.cast(f) as any).hashCode)));
+  const inShell = new Set(shells.flatMap((sh) => iter(sh, "face").map((f) => R.cast(f).hashCode)));
   for (const f of iter(sewed, "face")) {
-    if (inShell.has((R.cast(f) as any).hashCode)) continue;
+    if (inShell.has(R.cast(f).hashCode)) continue;
     const b = new O.TopoDS_Builder();
     const sh = new O.TopoDS_Shell();
     b.MakeShell(sh);
@@ -193,7 +198,7 @@ export function healShape(input: any, tolerance = 0.01): { shapes: Shape[]; repo
       openShells++;
     }
   }
-  const all = shapes.map((s) => (s as unknown as { wrapped: unknown }).wrapped);
+  const all = shapes.map((s) => s.wrapped);
   const smallAfter = all.reduce<number>((n, s) => n + shortEdgeCount(s, tolerance * 0.1), 0);
   return {
     shapes,
@@ -214,8 +219,8 @@ export function healShape(input: any, tolerance = 0.01): { shapes: Shape[]; repo
 // ------------------------------------------------- extended kernel ---
 
 /** Main kernel shape -> OCCT text BRep (readable by the extended kernel). */
-export function toBrep(shape: any): string {
-  return oc().BRepToolsWrapper.Write((shape as { wrapped?: unknown }).wrapped ?? shape);
+export function toBrep(shape: ShapeLike): string {
+  return oc().BRepToolsWrapper.Write(rawShape(shape));
 }
 
 /** Text BRep -> main kernel shape. */
@@ -224,10 +229,10 @@ export function fromBrep(text: string): Shape {
 }
 
 /** healShape through the extended kernel (ShapeFix_Shape); null when it is unavailable. */
-export async function healShapeNative(input: any, tolerance = 0.01): Promise<{ shapes: Shape[]; report: HealReport } | null> {
+export async function healShapeNative(input: ShapeLike, tolerance = 0.01): Promise<{ shapes: Shape[]; report: HealReport } | null> {
   const ext = await extKernel();
   if (!ext) return null;
-  const raw = (input as { wrapped?: unknown }).wrapped ?? input;
+  const raw = rawShape(input);
   let r: ExtHealResult;
   try {
     r = ext.heal(toBrep(raw), tolerance);
@@ -238,7 +243,7 @@ export async function healShapeNative(input: any, tolerance = 0.01): Promise<{ s
   const solids = r.solids.map(fromBrep);
   const shells = r.shells.map(fromBrep);
   const shapes = [...solids, ...shells];
-  const all = shapes.map((s) => (s as unknown as { wrapped: unknown }).wrapped);
+  const all = shapes.map((s) => s.wrapped);
   const smallBefore = shortEdgeCount(raw, tolerance * 0.1);
   const smallAfter = all.reduce<number>((n, s) => n + shortEdgeCount(s, tolerance * 0.1), 0);
   return {
@@ -260,7 +265,7 @@ export async function healShapeNative(input: any, tolerance = 0.01): Promise<{ s
 
 /** healIfNeeded preferring the extended kernel for the repair itself. */
 export async function healIfNeededNative(shape: Shape, tolerance: number): Promise<{ shapes: Shape[]; report?: HealReport }> {
-  const raw = (shape as unknown as { wrapped: unknown }).wrapped;
+  const raw = shape.wrapped;
   const solids = iter(raw, "solid");
   const facesInSolids = solids.reduce((n, s) => n + iter(s, "face").length, 0);
   const allFaces = iter(raw, "face").length;
@@ -271,8 +276,8 @@ export async function healIfNeededNative(shape: Shape, tolerance: number): Promi
   const c = new (oc().TopoDS_Compound)();
   b.MakeCompound(c);
   for (const s of solids.filter((s) => !isValid(s))) b.Add(c, s);
-  const inSolids = new Set(solids.flatMap((s) => iter(s, "face").map((f) => (R.cast(f) as any).hashCode)));
-  for (const f of iter(raw, "face")) if (!inSolids.has((R.cast(f) as any).hashCode)) b.Add(c, f);
+  const inSolids = new Set(solids.flatMap((s) => iter(s, "face").map((f) => R.cast(f).hashCode)));
+  for (const f of iter(raw, "face")) if (!inSolids.has(R.cast(f).hashCode)) b.Add(c, f);
   const healed = (await healShapeNative(c, tolerance)) ?? healShape(c, tolerance);
   return { shapes: [...good.map((s) => R.cast(s) as Shape), ...healed.shapes], report: healed.report };
 }
@@ -376,7 +381,7 @@ export async function exportIgesNative(bodies: { shape: Shape; name: string; col
 
 /** Heals only when needed: invalid shapes, or faces / shells that are not solids. */
 export function healIfNeeded(shape: Shape, tolerance: number): { shapes: Shape[]; report?: HealReport } {
-  const raw = (shape as unknown as { wrapped: unknown }).wrapped;
+  const raw = shape.wrapped;
   const solids = iter(raw, "solid");
   const facesInSolids = solids.reduce((n, s) => n + iter(s, "face").length, 0);
   const allFaces = iter(raw, "face").length;
@@ -389,8 +394,8 @@ export function healIfNeeded(shape: Shape, tolerance: number): { shapes: Shape[]
   const c = new (oc().TopoDS_Compound)();
   b.MakeCompound(c);
   for (const s of bad) b.Add(c, s);
-  const inSolids = new Set(solids.flatMap((s) => iter(s, "face").map((f) => (R.cast(f) as any).hashCode)));
-  for (const f of iter(raw, "face")) if (!inSolids.has((R.cast(f) as any).hashCode)) b.Add(c, f);
+  const inSolids = new Set(solids.flatMap((s) => iter(s, "face").map((f) => R.cast(f).hashCode)));
+  for (const f of iter(raw, "face")) if (!inSolids.has(R.cast(f).hashCode)) b.Add(c, f);
   const healed = healShape(c, tolerance);
   return { shapes: [...good.map((s) => R.cast(s) as Shape), ...healed.shapes], report: healed.report };
 }
@@ -407,7 +412,7 @@ export function healSummary(r: HealReport): string {
 
 // ------------------------------------------------------------- STEP ---
 
-function vertexBox(shape: any): [number[], number[]] {
+function vertexBox(shape: TopoDS_Shape): [number[], number[]] {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const v of iter(shape, "vertex")) {
     const p = oc().BRep_Tool.Pnt(oc().TopoDS.Vertex(v));
@@ -456,7 +461,7 @@ export async function importStepWithMetaTs(text: string, heal = true): Promise<S
     const leaves = stepLeaves(sm);
     products = new Set(leaves.map((l) => l.pd)).size;
     instances = leaves.length;
-    const raw = shapes.map((s) => (s as unknown as { wrapped: unknown }).wrapped);
+    const raw = shapes.map((s) => s.wrapped);
     const match = matchSolids(leaves, raw.map((s) => ({ bbox: vertexBox(s), faces: iter(s, "face").length })));
     meta = match.map((li) => {
       if (li < 0) return {};
@@ -521,7 +526,7 @@ export async function importStepAssemblyTs(text: string): Promise<StepAssembly> 
   const solids = healIfNeeded(shape, 0.01).shapes;
   const sm = readStepMeta(text);
   const leaves = stepLeaves(sm);
-  const match = matchSolids(leaves, solids.map((s) => ({ bbox: vertexBox((s as any).wrapped), faces: s.faces.length })));
+  const match = matchSolids(leaves, solids.map((s) => ({ bbox: vertexBox(s.wrapped), faces: s.faces.length })));
   // group leaves by product + instance placement
   const instKey = (li: number) => `${leaves[li].pd}|${leaves[li].path.join("/")}`;
   const byInst = new Map<string, { li: number; solids: Shape[] }>();
@@ -557,18 +562,18 @@ export async function importStepAssemblyTs(text: string): Promise<StepAssembly> 
   return { parts, comps };
 }
 
-function trsfOf(m: Mat4): any {
+function trsfOf(m: Mat4): gp_Trsf {
   const t = new (oc().gp_Trsf)();
   t.SetValues(m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]);
   return t;
 }
 
 export function transformByMatrix(s: Shape, m: Mat4): Shape {
-  const tr = new (oc().BRepBuilderAPI_Transform)((s as any).wrapped, trsfOf(m), true, false);
+  const tr = new (oc().BRepBuilderAPI_Transform)(s.wrapped, trsfOf(m), true, false);
   return R.cast(tr.Shape()) as Shape;
 }
 
-function hexColor(hex: string | undefined): any {
+function hexColor(hex: string | undefined): Quantity_ColorRGBA {
   const h = (hex ?? "#c9ced6").replace("#", "");
   const v = h.length === 3 ? h.split("").map((c) => parseInt(c + c, 16)) : [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
   // Quantity_Color is linear RGB; the STEP writer stores sRGB, so convert to keep the hex value exact
@@ -591,7 +596,7 @@ export function exportStepXcaf(parts: { name: string; color?: string; shapes: Sh
   const tool = O.XCAFDoc_DocumentTool.ShapeTool(main);
   const ctool = O.XCAFDoc_DocumentTool.ColorTool(main);
   const surf = O.XCAFDoc_ColorType.XCAFDoc_ColorSurf;
-  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? (ss[0] as any).wrapped : (R.makeCompound(ss as never) as any).wrapped);
+  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? ss[0].wrapped : R.makeCompound(ss).wrapped);
   if (!comps) {
     for (const p of parts) {
       if (!p.shapes.length) continue;
@@ -632,7 +637,7 @@ export function exportStepTree(parts: { name: string; color?: string; shapes: Sh
   const main = doc.Main();
   const tool = O.XCAFDoc_DocumentTool.ShapeTool(main);
   const ctool = O.XCAFDoc_DocumentTool.ColorTool(main);
-  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? (ss[0] as any).wrapped : (R.makeCompound(ss as never) as any).wrapped);
+  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? ss[0].wrapped : R.makeCompound(ss).wrapped);
   const labels = parts.map((p) => {
     if (!p.shapes.length) return null;
     const l = tool.AddShape(shapeOf(p.shapes), false, false);
@@ -640,8 +645,8 @@ export function exportStepTree(parts: { name: string; color?: string; shapes: Sh
     ctool.SetColor(l, hexColor(p.color), O.XCAFDoc_ColorType.XCAFDoc_ColorSurf);
     return l;
   });
-  const add = (parent: any, n: AsmNode, depth: number) => {
-    let target: any;
+  const add = (parent: TDF_Label, n: AsmNode, depth: number) => {
+    let target: TDF_Label | null | undefined;
     if (n.part !== undefined) target = labels[n.part];
     else {
       if (depth > 64) return;
@@ -660,7 +665,7 @@ export function exportStepTree(parts: { name: string; color?: string; shapes: Sh
   return writeXcaf(doc, rootName);
 }
 
-function writeXcaf(doc: any, rootName: string): Blob {
+function writeXcaf(doc: TDocStd_Document, rootName: string): Blob {
   const O = oc();
   O.Interface_Static.SetCVal("xstep.cascade.unit", "MM");
   O.Interface_Static.SetCVal("write.step.unit", "MM");
@@ -678,7 +683,8 @@ function writeXcaf(doc: any, rootName: string): Blob {
   if (!writer.Perform(doc, file, progress())) throw new Error("STEP の書き出しに失敗しました");
   const data = O.FS.readFile(file);
   O.FS.unlink(file);
-  return new Blob([data], { type: "application/STEP" });
+  // the FS copy is backed by a plain ArrayBuffer (never shared memory)
+  return new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/STEP" });
 }
 
 // ------------------------------------------------------------- IGES ---
@@ -687,7 +693,7 @@ function writeXcaf(doc: any, rootName: string): Blob {
 export function preciseVolume(shape: Shape): number {
   const O = oc();
   const props = new O.GProp_GProps();
-  O.BRepGProp.VolumePropertiesGK((shape as any).wrapped, props, 1e-7, false, true, false, false, false);
+  O.BRepGProp.VolumePropertiesGK(shape.wrapped, props, 1e-7, false, true, false, false, false);
   return props.Mass();
 }
 
@@ -699,7 +705,7 @@ export function preciseVolume(shape: Shape): number {
  */
 export function preciseProps(shape: Shape, eps = 1e-7): { volume: number; area: number; centerOfMass: [number, number, number] } {
   const O = oc();
-  const raw = (shape as any).wrapped ?? shape;
+  const raw = shape.wrapped;
   const vp = new O.GProp_GProps();
   try {
     O.BRepGProp.VolumeProperties(raw, vp, eps, false, false);
@@ -719,7 +725,7 @@ export function preciseProps(shape: Shape, eps = 1e-7): { volume: number; area: 
   return out;
 }
 
-function readBSplineCurve(bs: any): NurbsCurve {
+function readBSplineCurve(bs: Geom_BSplineCurve): NurbsCurve {
   const n = bs.NbPoles(), nk = bs.NbKnots();
   const poles: P3[] = [], weights: number[] = [];
   for (let i = 1; i <= n; i++) {
@@ -732,7 +738,7 @@ function readBSplineCurve(bs: any): NurbsCurve {
   return { degree: bs.Degree(), knots: expandKnots(k, m), poles, weights: bs.IsRational() ? weights : undefined };
 }
 
-function readBSplineSurface(bs: any): NurbsSurface {
+function readBSplineSurface(bs: Geom_BSplineSurface): NurbsSurface {
   const nu = bs.NbUPoles(), nv = bs.NbVPoles();
   const poles: P3[][] = [], weights: number[][] = [];
   for (let i = 1; i <= nu; i++) {
@@ -751,10 +757,10 @@ function readBSplineSurface(bs: any): NurbsSurface {
   return { degreeU: bs.UDegree(), degreeV: bs.VDegree(), knotsU: expandKnots(ku, mu), knotsV: expandKnots(kv, mv), poles, weights: rational ? weights : undefined };
 }
 
-const P = (p: any): P3 => [p.X(), p.Y(), p.Z()];
+const P = (p: XYZLike): P3 => [p.X(), p.Y(), p.Z()];
 
 /** Face surface as an exact NURBS over the face's UV bounds (approximated for exotic surfaces). */
-function faceSurface(face: any): NurbsSurface {
+function faceSurface(face: TopoDS_Face): NurbsSurface {
   const O = oc();
   const ad = new O.BRepAdaptor_Surface(face, true);
   const uv = O.BRepTools.UVBounds(face);
@@ -776,7 +782,7 @@ function faceSurface(face: any): NurbsSurface {
   }
   if (type === "GeomAbs_Cone") {
     const gs = O.BRep_Tool.Surface(face);
-    if (gs && typeof gs.SemiAngle === "function") {
+    if (gs && isCone(gs)) {
       const pos = gs.Position();
       const o = P(pos.Location()), x = P(pos.XDirection()), z = P(pos.Direction());
       const R0 = gs.RefRadius(), sa = gs.SemiAngle();
@@ -805,13 +811,16 @@ function faceSurface(face: any): NurbsSurface {
   return readBSplineSurface(fit.Surface());
 }
 
+/** BRep_Tool.Surface returns the base class; a cone is recognised by its methods. */
+const isCone = (g: Geom_Surface): g is Geom_ConicalSurface => typeof (g as Partial<Geom_ConicalSurface>).SemiAngle === "function";
+
 /** gp_Ax3 may be left-handed (indirect): then the angle runs the other way round the axis. */
-function cylinderAxisSign(pos: any, z: P3): P3 {
+function cylinderAxisSign(pos: gp_Ax3, z: P3): P3 {
   const direct = typeof pos.Direct === "function" ? pos.Direct() : true;
   return direct ? z : [-z[0], -z[1], -z[2]];
 }
 
-function edgeCurve(edge: any): NurbsCurve | null {
+function edgeCurve(edge: TopoDS_Edge): NurbsCurve | null {
   const O = oc();
   if (O.BRep_Tool.Degenerated(edge)) return null;
   const r = O.BRep_Tool.Curve(edge, 0, 0);
@@ -823,9 +832,9 @@ function edgeCurve(edge: any): NurbsCurve | null {
 }
 
 /** Sub-shapes in order, keeping repeats (a seam edge appears twice in its wire). */
-function explore(shape: any, kind: "TopAbs_EDGE" | "TopAbs_WIRE" | "TopAbs_FACE"): any[] {
+function explore(shape: TopoDS_Shape, kind: "TopAbs_EDGE" | "TopAbs_WIRE" | "TopAbs_FACE"): TopoDS_Shape[] {
   const O = oc();
-  const out: any[] = [];
+  const out: TopoDS_Shape[] = [];
   for (const ex = new O.TopExp_Explorer(shape, O.TopAbs_ShapeEnum[kind], O.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) out.push(ex.Current());
   return out;
 }
@@ -835,7 +844,7 @@ export function shapesToIges(bodies: { shape: Shape; name: string; color?: strin
   const O = oc();
   return bodies.map((b) => {
     const faces: IgesFace[] = [];
-    for (const f of explore((b.shape as any).wrapped, "TopAbs_FACE")) {
+    for (const f of explore(b.shape.wrapped, "TopAbs_FACE")) {
       const face = O.TopoDS.Face(f);
       const outerW = O.BRepTools.OuterWire(face);
       const loops: { outer: boolean; curves: NurbsCurve[] }[] = [];
@@ -854,13 +863,15 @@ export function shapesToIges(bodies: { shape: Shape; name: string; color?: strin
   });
 }
 
-function arr1(a: number[], T: string): any {
-  const x = new (oc()[T])(1, a.length);
+function arr1(a: number[], T: "NCollection_Array1_double"): NCollection_Array1_double;
+function arr1(a: number[], T: "NCollection_Array1_int"): NCollection_Array1_int;
+function arr1(a: number[], T: "NCollection_Array1_double" | "NCollection_Array1_int"): NCollection_Array1_double | NCollection_Array1_int {
+  const x = T === "NCollection_Array1_double" ? new (oc().NCollection_Array1_double)(1, a.length) : new (oc().NCollection_Array1_int)(1, a.length);
   a.forEach((t, i) => x.SetValue(i + 1, t));
   return x;
 }
 
-function makeSurface(s: NurbsSurface): any {
+function makeSurface(s: NurbsSurface): Geom_BSplineSurface {
   const O = oc();
   const nu = s.poles.length, nv = s.poles[0].length;
   const poles = new O.NCollection_Array2_gp_Pnt(1, nu, 1, nv);
@@ -915,7 +926,7 @@ function nurbsUV(s: NurbsSurface): UVInfo {
   };
 }
 
-function wireOnSurface(loop: NurbsCurve[], surf: any, info: UVInfo): { wire: any; ccw: boolean } | null {
+function wireOnSurface(loop: NurbsCurve[], surf: Geom_Surface, info: UVInfo): { wire: TopoDS_Wire; ccw: boolean } | null {
   const O = oc();
   if (!loop.length) return null;
   const { u0, u1, v0, v1, closedU, closedV, vPoles, uPoles } = info;
@@ -1148,10 +1159,10 @@ function recognize(s: NurbsSurface): Analytic | null {
 }
 
 /** OpenCascade surface (and its parameter range) for an analytic match. */
-function analyticSurface(a: Analytic): { surf: any; range: [number, number, number, number] | null } | null {
+function analyticSurface(a: Analytic): { surf: Geom_Surface; range: [number, number, number, number] | null } | null {
   const O = oc();
   try {
-    const ax = (R as any).makeAx3(a.origin, a.kind === "plane" ? a.normal : a.axis, a.xdir);
+    const ax = R.makeAx3(a.origin, a.kind === "plane" ? a.normal : a.axis, a.xdir);
     if (a.kind === "plane") {
       const face = new O.BRepBuilderAPI_MakeFace(new O.gp_Pln(ax)).Face();
       return { surf: O.BRep_Tool.Surface(face), range: null };
@@ -1172,7 +1183,7 @@ const transpose = (s: NurbsSurface): NurbsSurface => ({
   weights: s.weights ? s.weights[0].map((_, j) => s.weights!.map((row) => row[j])) : undefined,
 });
 
-function buildFace(f: IgesFace, tol: number): any | null {
+function buildFace(f: IgesFace, tol: number): TopoDS_Face | null {
   const O = oc();
   const outer = f.outer ? loopOf(f.outer, tol) : null;
   let s = f.surface;
@@ -1188,7 +1199,7 @@ function buildFace(f: IgesFace, tol: number): any | null {
   // planes, cylinders and spheres become exact analytic surfaces again (measurable radii, clean planes)
   const an = recognize(s) ?? recognize(transpose(s));
   const as = an ? analyticSurface(an) : null;
-  let surf: any, info: UVInfo;
+  let surf: Geom_Surface, info: UVInfo;
   if (an && as) {
     surf = as.surf;
     const inf = 1e100;
@@ -1232,7 +1243,7 @@ export function igesToShapes(model: IgesModel, tolerance = 0.01): { shapes: Shap
     builder.MakeCompound(comp);
     let n = 0;
     for (const f of b.faces) {
-      let face: any = null;
+      let face: TopoDS_Face | null = null;
       try {
         face = buildFace(f, tolerance);
       } catch (e) {

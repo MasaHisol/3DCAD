@@ -40,6 +40,26 @@ function filesFromArgv(argv) {
   return fileArgs(argv, app.isPackaged).filter((a) => isOpenable(a) && fs.existsSync(a));
 }
 
+/** Viewed files by name (markup sidecars are written next to them). */
+const openedFiles = new Map();
+/** Writes `file` so that it is either the old or the new content, never partial. */
+async function atomicWrite(file, buf) {
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+  const fh = await fs.promises.open(tmp, "w");
+  try {
+    await fh.writeFile(buf);
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  try {
+    await fs.promises.rename(tmp, file);
+  } catch (err) {
+    await fs.promises.unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
+
 function sendFile(file) {
   if (!win || !rendererReady) {
     pendingFiles.push(file);
@@ -48,7 +68,14 @@ function sendFile(file) {
   try {
     const data = fs.readFileSync(file);
     // viewer: a non-native format, the renderer opens it in the viewer mode unless the user is editing
-    win.webContents.send("open-file", { name: path.basename(file), data: data.toString("base64"), viewer: isViewerFile(file) });
+    openedFiles.set(path.basename(file), file);
+    let markup = null;
+    try {
+      markup = fs.readFileSync(`${file}.markup.json`, "utf8");
+    } catch {
+      /* no markup sidecar */
+    }
+    win.webContents.send("open-file", { name: path.basename(file), path: file, data: data.toString("base64"), viewer: isViewerFile(file), markup });
     if (win.isMinimized()) win.restore();
     win.focus();
   } catch (e) {
@@ -289,6 +316,17 @@ if (!app.requestSingleInstanceLock()) {
         return new Response("not found", { status: 404 });
       }
     });
+    ipcMain.handle("save-sidecar", async (e, { name, json }) => {
+      const src = openedFiles.get(name);
+      let target = src ? `${src}.markup.json` : null;
+      if (!target) {
+        const res = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${name}.markup.json`, filters: [{ name: "Markup", extensions: ["json"] }] });
+        if (res.canceled || !res.filePath) return false;
+        target = res.filePath;
+      }
+      await fs.promises.writeFile(target, json, "utf8");
+      return true;
+    });
     ipcMain.handle("print-pdf", async (e, { html, w, h, name }) => {
       const parent = BrowserWindow.fromWebContents(e.sender);
       const res = await dialog.showSaveDialog(parent, { defaultPath: name, filters: [{ name: "PDF", extensions: ["pdf"] }] });
@@ -306,6 +344,19 @@ if (!app.requestSingleInstanceLock()) {
       } finally {
         win.destroy();
       }
+    });
+    // documents (.3dcp / .3dca): atomic write — temp file in the same folder, flush, then rename
+    ipcMain.handle("save-file", async (e, { name, data, path: known }) => {
+      let target = typeof known === "string" && path.isAbsolute(known) ? known : null;
+      if (!target) {
+        const parent = BrowserWindow.fromWebContents(e.sender);
+        const ext = path.extname(name).slice(1) || "3dcp";
+        const res = await dialog.showSaveDialog(parent, { defaultPath: name, filters: [{ name: "3DCAD", extensions: [ext] }] });
+        if (res.canceled || !res.filePath) return null;
+        target = res.filePath;
+      }
+      await atomicWrite(target, Buffer.from(data));
+      return target;
     });
     ipcMain.on("renderer-ready", () => {
       rendererReady = true;

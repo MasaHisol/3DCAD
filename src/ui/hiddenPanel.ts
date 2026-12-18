@@ -7,27 +7,45 @@ import { hiddenList, nextPartViewName, partViewState, type PartView } from "../c
 import type { VisualStyle } from "../viewer/viewport";
 import { floatPanel } from "./bomPanel";
 import { h, iconEl, promptDialog, toast } from "./dom";
+import { DataTable } from "./kit/dataTable";
 
 /** Lists the hidden bodies / components; each can be shown again, or all at once. */
 export function openHiddenPanel(app: App) {
   const ctl = app.viewCtx;
-  const list = h("div", { class: "hidden-list", role: "list", "aria-label": "非表示の部品" });
+  type Item = ReturnType<typeof ctl.items>[number];
+  const table = new DataTable<Item>({
+    label: "非表示の部品",
+    rowKey: (it) => it.id,
+    rowClass: () => "hidden-row",
+    rowAttrs: (it) => ({ "data-item": it.id }),
+    onSelect: (ids) => ctl.target()?.select(ids),
+    columns: [
+      { key: "name", label: "名前", value: (it) => it.name, render: (it) => h("span", { class: "hidden-name" }, iconEl("eyeOff"), h("span", {}, it.name)) },
+      {
+        key: "show",
+        label: "",
+        sortable: false,
+        align: "right",
+        width: 84,
+        value: () => "",
+        render: (it) => {
+          const show = h("button", { class: "btn hidden-show", title: "表示する" }, iconEl("eye"), "表示");
+          show.addEventListener("click", (e) => (e.stopPropagation(), ctl.show([it.id])));
+          return show;
+        },
+      },
+    ],
+  });
+  table.el.classList.add("hidden-list");
   const count = h("span", { class: "muted hidden-count" });
   const render = () => {
-    list.innerHTML = "";
     const hidden = hiddenList(ctl.state(), ctl.items());
     count.textContent = hidden.length ? `${hidden.length} 個を非表示にしています` : "非表示の部品はありません";
-    for (const it of hidden) {
-      const show = h("button", { class: "hidden-show", title: "表示する" }, iconEl("eye"), "表示");
-      show.addEventListener("click", () => ctl.show([it.id]));
-      const name = h("button", { class: "hidden-name", title: "選択" }, iconEl("eyeOff"), h("span", {}, it.name));
-      name.addEventListener("click", () => ctl.target()?.select([it.id]));
-      list.appendChild(h("div", { class: "hidden-row", role: "listitem", "data-item": it.id }, name, show));
-    }
+    table.setRows(hidden);
   };
   const all = h("button", { class: "primary hidden-all" }, "すべて表示");
   all.addEventListener("click", () => ctl.showAll());
-  const body = h("div", { class: "hidden-body" }, h("div", { class: "hidden-tools" }, count, all), list);
+  const body = h("div", { class: "hidden-body" }, h("div", { class: "hidden-tools" }, count, all), table.el);
   ctl.listeners.add(render);
   render();
   return floatPanel(app, "hidden-panel", "非表示の部品", "eyeOff", body, { width: 320, top: 60, onClose: () => ctl.listeners.delete(render) });
@@ -91,7 +109,7 @@ export function recallPartView(app: App, id: string, animate = true): boolean {
 export function openViewStates(app: App) {
   if (app.env === "assembly") return void import("./asmViewUi").then((m) => m.openViewsPanel(app));
   const ctl = app.viewCtx;
-  const list = h("div", { class: "views-list", role: "listbox", "aria-label": "保存したビュー" });
+  const list = h("div", { class: "views-list", role: "list", "aria-label": "保存したビュー" });
   const render = () => {
     list.innerHTML = "";
     for (const v of partViews(app)) {
@@ -102,7 +120,7 @@ export function openViewStates(app: App) {
         writeViews(app, partViews(app).filter((x) => x.id !== v.id));
         render();
       });
-      list.appendChild(h("div", { class: "view-row", "data-view": v.id }, recall, del));
+      list.appendChild(h("div", { class: "view-row", role: "listitem", "data-view": v.id }, recall, del));
     }
     if (!partViews(app).length) list.appendChild(h("p", { class: "muted" }, "保存したビューはありません。"));
   };

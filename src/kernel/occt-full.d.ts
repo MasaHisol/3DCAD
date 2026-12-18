@@ -1,7 +1,7 @@
-// The full opencascade.js build is loaded through a Vite alias (see vite.config.ts)
-// so TypeScript does not parse its 9 MB declaration file; it is used untyped in ext.ts.
+// The full opencascade.js build is loaded through a Vite alias (see vite.config.ts);
+// its instance is typed with the package's own declarations.
 declare module "occt-full/opencascade.full.js" {
-  const init: (module?: { locateFile?: (path: string) => string }) => Promise<unknown>;
+  const init: (module?: { locateFile?: (path: string) => string }) => Promise<import("opencascade.js/dist/opencascade.full").OpenCascadeInstance>;
   export default init;
 }
 declare module "occt-full/opencascade.full.wasm?url" {
