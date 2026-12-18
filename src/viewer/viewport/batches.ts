@@ -156,12 +156,12 @@ export function updateLod(app: Viewport) {
   const cam = app.camera;
   const persp = app.perspective;
   const ps = app.pixelSize;
-  const key = `${cam.matrixWorld.elements.map((x) => x.toPrecision(6)).join()}|${ps}|${persp}|${app.lod.coarsePx}|${app.lod.boxPx}|${app.lod.cullPx}|${app.edgeCullPx}|${app.el.clientWidth}`;
+  const key = `${cam.matrixWorld.elements.map((x) => x.toPrecision(6)).join()}|${ps}|${persp}|${app.lod.coarsePx}|${app.lod.boxPx}|${app.lod.cullPx}|${app.edgeCullPx}|${app.elW}`;
   if (key === app.lodKey) return;
   app.lodKey = key;
   const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   const camPos = cam.getWorldPosition(new THREE.Vector3());
-  const pixelAtUnit = persp ? (2 * Math.tan(THREE.MathUtils.degToRad(app.persp.fov / 2))) / Math.max(1, app.el.clientHeight) : 0;
+  const pixelAtUnit = persp ? (2 * Math.tan(THREE.MathUtils.degToRad(app.persp.fov / 2))) / Math.max(1, app.elH) : 0;
   const diam = (c: THREE.Vector3, r: number) => projectedDiameter(r, ps, persp ? { distance: c.distanceTo(camPos), pixelAtUnit } : undefined);
   const s = new THREE.Sphere();
   const counts = { full: 0, coarse: 0, box: 0, none: 0 };

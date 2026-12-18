@@ -3,6 +3,7 @@
 // 登録されたコマンドにヘルプがないと失敗する。ラベルはコマンド定義の label と合わせること。
 
 import type { FigureKind } from "./figures";
+import { VIEWER_UX_PAGES } from "./viewerUxPages";
 
 export interface HelpPage {
   /** リボンのコマンド id (data-cmd) またはファイル操作などの id (help:...)。 */
@@ -387,5 +388,7 @@ p("view-menu", "閲覧時の右クリック操作", "3D 上やモデル ツリ�
   "背景からドラッグすると範囲選択、Ctrl+クリックで選択に追加 / 解除します。",
 ], { tips: ["表示の操作は元に戻す (Ctrl+Z)・やり直し (Ctrl+Y) の対象です。閲覧モードではファイルを変更したことにはなりません。", "編集モードのパーツでは H は「穴」のままです (非表示は右クリックかツリーの目のアイコンで)。", "閲覧モードで開いた STEP は部品構成 (サブアセンブリを含む) どおりにツリーに並びます。"], related: ["view-hidden", "view-showall", "view-states", "measure", "section", "help:viewer"], fig: "viewer", keywords: ["right click", "context menu", "hide", "isolate", "右クリック", "非表示", "分離"] });
 p("help:print", "印刷 / 画像出力", "ビューを印刷するか、画像 (PNG) に保存します。", ["閲覧モードの「印刷」、または「表示」タブの「画像を保存」「高解像度画像」を使います。"], { related: ["vw-print", "shot", "save-image"] });
+
+for (const pg of VIEWER_UX_PAGES) pages.push({ ...pg, cat: "閲覧モード" });
 
 export const HELP_PAGES: HelpPage[] = pages;

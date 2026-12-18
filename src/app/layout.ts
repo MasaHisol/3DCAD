@@ -79,6 +79,7 @@ export function mount(app: App, root: HTMLElement) {
   app.asm = new AssemblyEnv(app);
   app.viewCtx = new ViewController(app);
   app.drawing = new DrawingEnv(app);
+  let browserTimer: ReturnType<typeof setTimeout> | 0 = 0;
   app.browser = new ModelBrowser(main, {
     customRender: (list) => {
       if (app.env === "drawing") {
@@ -86,6 +87,11 @@ export function mount(app: App, root: HTMLElement) {
         return true;
       }
       if (app.env !== "assembly") return false;
+      // while a large assembly streams in, rebuild the tree at most every 300 ms (no layout thrash per body)
+      if (app.asm.loading && app.asm.doc.components.length > 200) {
+        if (!browserTimer) browserTimer = setTimeout(() => ((browserTimer = 0), app.browser.render()), 300);
+        return true;
+      }
       app.asm.renderBrowser(list);
       return true;
     },

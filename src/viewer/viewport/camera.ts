@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PlaneDef, Vec3 } from "../../core/types";
+import { noteInteraction } from "./interaction";
 import type { Viewport, ViewState } from "../viewport";
 
 // Viewport camera and navigation: mouse handling, zoom / pan / orbit, standard views and fitting.
@@ -79,6 +80,7 @@ export function onPointerMove(app: Viewport, e: PointerEvent) {
     const dx = e.clientX - app.drag.x, dy = e.clientY - app.drag.y;
     if (!app.drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     app.drag.moved = true;
+    noteInteraction(app);
     app.drag.x = e.clientX;
     app.drag.y = e.clientY;
     if (app.drag.mode === "orbit") app.orbit(dx, dy, app.drag.pivot);
@@ -115,6 +117,7 @@ export function onPointerUp(app: Viewport, e: PointerEvent) {
 export function onWheel(app: Viewport, e: WheelEvent) {
   e.preventDefault();
   app.anim = null;
+  noteInteraction(app);
   const f = Math.exp((e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY) * 0.0012 * (app.invertWheel ? -1 : 1));
   app.zoomBy(f, e);
 }

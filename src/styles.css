@@ -104,6 +104,8 @@ kbd {
 #app {
   display: grid;
   grid-template-rows: auto auto 1fr auto;
+  /* a wide ribbon scrolls instead of widening the page */
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
 }
 
