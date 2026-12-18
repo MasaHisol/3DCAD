@@ -260,7 +260,14 @@ try {
   // weld symbol via the tool: click an edge of the base view, place the reference line, accept the dialog
   await page.locator('[data-cmd="dw-weld"]').click();
   {
-    const bb = await page.locator(".dw-stage .dview .visible-lines").first().boundingBox();
+    // the view is redrawn after the break; wait until its lines are laid out again
+    const lines = page.locator(".dw-stage .dview .visible-lines").first();
+    await lines.waitFor({ state: "visible", timeout: 30000 });
+    let bb = await lines.boundingBox();
+    for (let i = 0; !bb && i < 20; i++) {
+      await page.waitForTimeout(250);
+      bb = await lines.boundingBox();
+    }
     await page.mouse.click(bb.x + bb.width * 0.3, bb.y + bb.height - 1);
     await page.mouse.click(bb.x + bb.width * 0.3 - 40, bb.y + bb.height + 40);
     await page.locator(".modal-foot .btn.primary").click();
