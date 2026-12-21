@@ -10,6 +10,7 @@ import { confirmDialog, contextMenu, download, h, iconEl, modal, pickFile, promp
 import { arrangeDims, findChamfers, holeTable } from "./annolayout";
 import { pmiToViews } from "../mbd/drawing";
 import { attachTopo, expectedRef } from "./toporef";
+import { DrawingLink } from "./link";
 import { dimValue, linearPoints, projectedFrame, resnap, sectionFrame, snapAt, toSheet, toView, viewBox, viewSpec, type Snap } from "./geom";
 import { renderSheet, type BomRow } from "./render";
 import {
@@ -92,6 +93,8 @@ export class DrawingEnv {
   activeSheet = 0;
   tool: Tool = "select";
   selected = new Set<string>();
+  /** 2D -> 3D link preview ("3D で表示", drawing/link). */
+  readonly link = new DrawingLink({ host: () => this.app.vp.el, source: () => this.source, sheet: () => this.sheet, selected: () => this.selected, bodies: () => this.app.bodies });
   geom = new Map<string, ViewGeometry>();
   private geomKey = new Map<string, string>();
   private modelVersion = "";
@@ -644,6 +647,7 @@ export class DrawingEnv {
 
   hide() {
     if (this.canvas) this.canvas.style.display = "none";
+    this.link.close();
     this.setTool("select");
   }
 
@@ -912,6 +916,12 @@ export class DrawingEnv {
     this.stage.innerHTML = svg.replace(`width="${sw}mm" height="${sh}mm"`, `width="${sw}" height="${sh}"`);
     this.app.browser.render();
     this.app.ribbon.refresh();
+    this.link.sync();
+  }
+
+  /** "3D で表示": highlight the 3D faces / edges behind the selected dimensions or views. */
+  show3d() {
+    this.link.show();
   }
 
   // --------------------------------------------------------------- tools ---
@@ -1071,6 +1081,7 @@ export class DrawingEnv {
     const a = this.sheet.annos.find((x) => x.id === id);
     if (v) items.push({ label: "ビューを編集", icon: "edit", action: () => this.editView(v) });
     if (a) items.push({ label: "編集", icon: "edit", action: () => this.editAnno(a) });
+    items.push({ label: "3D で表示", icon: "part", action: () => this.show3d() });
     items.push({ label: "削除", icon: "trash", danger: true, shortcut: "Delete", action: () => void this.deleteSelection() });
     contextMenu(e.clientX, e.clientY, items);
   }
