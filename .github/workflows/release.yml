@@ -46,8 +46,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -121,7 +121,7 @@ jobs:
         run: |
           app=$(ls -d release/mac*/*.app | head -n 1)
           codesign --verify --deep --strict --verbose=2 "$app" && spctl -a -vvv -t exec "$app" || echo "::notice::app is not signed/notarized (expected without secrets)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: 3DCAD-Studio-${{ matrix.name }}
           path: |
@@ -136,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist-artifacts
           merge-multiple: true
