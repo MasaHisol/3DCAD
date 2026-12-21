@@ -6,9 +6,10 @@ import { ROADMAP } from "./roadmap";
 import { openTextbook } from "./textbookLink";
 import { Tutor } from "./tutor";
 import type { Lesson } from "./types";
+import { drillPane } from "./drill/ui";
 
 let tutor: Tutor | null = null;
-let lastTab: "course" | "exercise" | "glossary" | "guide" = "course";
+let lastTab: "course" | "exercise" | "drill" | "glossary" | "guide" = "course";
 
 /** Start a lesson by id (from the textbook window). */
 export function startLessonById(app: App, id: string): boolean {
@@ -231,6 +232,7 @@ export function openLearningCenter(app: App) {
   const TABS: [typeof lastTab, string, () => void][] = [
     ["course", "コース", course],
     ["exercise", "総合演習", exercises],
+    ["drill", "検図ドリル", () => pane.appendChild(drillPane())],
     ["glossary", "用語集", glossary],
     ["guide", "使い方", guide],
   ];

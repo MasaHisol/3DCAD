@@ -8,6 +8,8 @@ export interface Progress {
   quiz: Record<string, [number, number]>;
   /** Exercises whose requirements were all met. */
   exercises: Record<string, string>;
+  /** Best 検図ドリル score (0–100) per problem. */
+  drills?: Record<string, number>;
   /** Last lesson opened. */
   last?: string;
 }
