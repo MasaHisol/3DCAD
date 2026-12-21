@@ -83,6 +83,7 @@ export const DRAWING_TAB: LayoutTab = {
       items: ["dw-autodim", { stack: ["dw-style-base", "dw-style-chain", "dw-style-ord"] }, { stack: ["dw-arrange", "dw-holetable"] }, { stack: ["dw-autoballoon", "dw-set"] }],
     },
     { title: "シート", items: ["dw-sheet", { stack: ["dw-addsheet", "dw-fit", "dw-auto"] }] },
+    { title: "比較", items: ["dw-compare", "dw-version"] },
     { title: "書き出し", items: ["dw-pdf", { stack: ["dw-dxf", "dw-svg"] }] },
     { title: "終了", items: ["dw-close"] },
   ],

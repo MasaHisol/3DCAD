@@ -24,4 +24,16 @@ contextBridge.exposeInMainWorld("desktop", {
   printPdf(html, w, h, name) {
     return ipcRenderer.invoke("print-pdf", { html, w, h, name });
   },
+  /** DWG → DXF through the converter the user chose (ODA File Converter); { ok, data | reason }. */
+  convertDwg(name, data) {
+    return ipcRenderer.invoke("convert-dwg", { name, data });
+  },
+  /** Lets the user choose the DWG converter executable (OS file dialog); resolves to its path or null. */
+  pickDwgConverter() {
+    return ipcRenderer.invoke("pick-dwg-converter");
+  },
+  /** The configured DWG converter path, or null. */
+  dwgConverter() {
+    return ipcRenderer.invoke("dwg-converter");
+  },
 });

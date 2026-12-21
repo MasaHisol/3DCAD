@@ -75,6 +75,7 @@ export const VIEW_TAB: LayoutTab = {
     { title: "外観", items: ["section", { stack: ["view-showall", "view-hidden", "view-states"] }, { stack: ["ortho", "persp"] }] },
     { title: "レンダリング", items: ["realistic", "photoreal", "save-image"] },
     { title: "比較", items: ["compare-open", { stack: ["compare-revision", "compare-heatmap", "compare-structure"] }, "compare-close"] },
+    { title: "2D 図面", items: ["draw2d-open", { stack: ["draw2d-compare", "draw2d-dwg"] }] },
     { title: "ナビゲート", items: ["home", { stack: ["fit", "look", "shot"] }] },
     { title: "ヘルプ", items: ["keys"] },
   ],
