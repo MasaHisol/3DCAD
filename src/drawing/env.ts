@@ -7,7 +7,7 @@ import type { ViewGeometry } from "../kernel/protocol";
 import { encodeDxf, svgToDxf } from "../io/formats";
 import { IDENTITY } from "../assembly/types";
 import { confirmDialog, contextMenu, download, h, iconEl, modal, pickFile, promptDialog, toast, type MenuItem } from "../ui/dom";
-import { arrangeDims, findChamfers, holeTable } from "./annolayout";
+import { arrangeDims, boundVertex, findChamfers, holeTable } from "./annolayout";
 import { pmiToViews } from "../mbd/drawing";
 import { attachTopo, expectedRef } from "./toporef";
 import { dimValue, linearPoints, projectedFrame, resnap, sectionFrame, snapAt, toSheet, toView, viewBox, viewSpec, type Snap } from "./geom";
@@ -252,10 +252,10 @@ export class DrawingEnv {
       const isRight = v.kind === "projected" && Math.abs(v.dir[0] - 1) < 1e-6;
       // overall size: width + height on the base view, depth on the top (or right) view
       if (v.kind === "base") {
-        if (!exists(v.id, "horizontal", x1 - x0)) add.push({ id: uid("a"), type: "dim", view: v.id, kind: "horizontal", refs: [{ kind: "point", p: [x0, y0] }, { kind: "point", p: [x1, y0] }], pos: [(x0 + x1) / 2, y0 - off(kb++)] });
+        if (!exists(v.id, "horizontal", x1 - x0)) add.push({ id: uid("a"), type: "dim", view: v.id, kind: "horizontal", refs: hRefs(g), pos: [(x0 + x1) / 2, y0 - off(kb++)] });
         else kb++;
-        if (!exists(v.id, "vertical", y1 - y0)) add.push({ id: uid("a"), type: "dim", view: v.id, kind: "vertical", refs: [{ kind: "point", p: [x1, y0] }, { kind: "point", p: [x1, y1] }], pos: [x1 + off(0), (y0 + y1) / 2] });
-      } else if (isTop && !exists(v.id, "vertical", y1 - y0)) add.push({ id: uid("a"), type: "dim", view: v.id, kind: "vertical", refs: [{ kind: "point", p: [x1, y0] }, { kind: "point", p: [x1, y1] }], pos: [x1 + off(0), (y0 + y1) / 2] });
+        if (!exists(v.id, "vertical", y1 - y0)) add.push({ id: uid("a"), type: "dim", view: v.id, kind: "vertical", refs: vRefs(g), pos: [x1 + off(0), (y0 + y1) / 2] });
+      } else if (isTop && !exists(v.id, "vertical", y1 - y0)) add.push({ id: uid("a"), type: "dim", view: v.id, kind: "vertical", refs: vRefs(g), pos: [x1 + off(0), (y0 + y1) / 2] });
       if (isRight) continue;
       // holes: one note per size, positions from the left / bottom edges
       const circles = g.visible.filter((q) => q.t === "circle") as Extract<ViewGeometry["visible"][number], { t: "circle" }>[];
@@ -603,8 +603,8 @@ export class DrawingEnv {
       if (!sh.annos.some((a) => a.type === "dim") && this.source === "part") {
         const [x0, y0, x1, y1] = gb.bounds;
         sh.annos.push(
-          { id: uid("a"), type: "dim", view: bv.id, kind: "horizontal", refs: [{ kind: "point", p: [x0, y0] }, { kind: "point", p: [x1, y0] }], pos: [(x0 + x1) / 2, y0 - 12 / scale] },
-          { id: uid("a"), type: "dim", view: bv.id, kind: "vertical", refs: [{ kind: "point", p: [x1, y0] }, { kind: "point", p: [x1, y1] }], pos: [x1 + 12 / scale, (y0 + y1) / 2] },
+          { id: uid("a"), type: "dim", view: bv.id, kind: "horizontal", refs: hRefs(gb), pos: [(x0 + x1) / 2, y0 - 12 / scale] },
+          { id: uid("a"), type: "dim", view: bv.id, kind: "vertical", refs: vRefs(gb), pos: [x1 + 12 / scale, (y0 + y1) / 2] },
         );
       }
     });
@@ -1945,6 +1945,10 @@ function saveTemplate(t: DrawingTemplate) {
 }
 
 /** Base front view with top, right and isometric projections. */
+/** Overall-size references on real outline vertices (see boundVertex). */
+const hRefs = (g: ViewGeometry): GRef[] => [{ kind: "point", p: boundVertex(g, 0, "min", "min") }, { kind: "point", p: boundVertex(g, 0, "max", "min") }];
+const vRefs = (g: ViewGeometry): GRef[] => [{ kind: "point", p: boundVertex(g, 1, "min", "max") }, { kind: "point", p: boundVertex(g, 1, "max", "max") }];
+
 function standardViews(): DView[] {
   const base: DView = { id: uid("v"), kind: "base", ...ORIENTS.front, label: ORIENTS.front.label, scale: 1, x: 120, y: 160, hidden: true, centerMarks: true };
   const mk = (side: "top" | "right" | "iso"): DView => ({

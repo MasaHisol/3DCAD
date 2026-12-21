@@ -139,6 +139,8 @@ export interface CenterlineAnno {
   view: string;
   a: Vec2;
   b: Vec2;
+  /** Line type override (JIS Z 8114: centre lines are thin chain lines; anything else is a drafting error). */
+  lineType?: "chain" | "solid" | "dashed";
 }
 
 /** Welding symbol (JIS Z 3021 / ISO 2553): arrow, reference line, symbol, size. */
