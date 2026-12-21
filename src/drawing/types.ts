@@ -225,6 +225,18 @@ export interface DrawingDoc {
   nextLetter: number;
   /** Parts list edits per part id (assembly drawings): name, note, item number, material text. */
   bomEdits?: Record<string, { name?: string; note?: string; item?: number; material?: string }>;
+  /** Recorded versions of the drawing for 図面の比較 (rendered sheets + annotations). */
+  versions?: DrawingVersion[];
+}
+
+export interface DrawingVersion {
+  id: string;
+  name: string;
+  date: string;
+  /** Sheets as rendered (SVG, mm). */
+  sheets: { id: string; name: string; svg: string }[];
+  /** The drawing without its versions (annotations are matched by id). */
+  doc: DrawingDoc;
 }
 
 export function sheetSize(s: Sheet): [number, number] {

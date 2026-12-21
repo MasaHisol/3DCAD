@@ -3324,3 +3324,47 @@ kbd {
 .ln-drill-score.perfect { color: #2a7a2a; }
 .ln-drill-result ul { margin: 0; padding-left: var(--sp-6); }
 .ln-drill-result li.miss { color: #a11; }
+/* ------------------------------------------- 2D drawing viewer (段階 4) --- */
+.v2d {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-2, #6b7280);
+}
+.v2d-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--surface, #fff);
+  border-bottom: 1px solid var(--border, #d0d7de);
+  flex-wrap: wrap;
+}
+.v2d-bar .btn.active { background: var(--accent, #2563eb); color: #fff; }
+.v2d-flip svg { transform: scaleX(-1); }
+.v2d-page { min-width: 48px; text-align: center; font-size: var(--fs-sm, 12px); }
+.v2d-area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.v2d-canvas { position: absolute; inset: 0; outline: none; touch-action: none; }
+.v2d-status {
+  padding: 3px 10px;
+  font-size: var(--fs-sm, 12px);
+  background: var(--surface, #fff);
+  border-top: 1px solid var(--border, #d0d7de);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2d-form label { display: flex; flex-direction: column; gap: 4px; }
+.v2d-cmp { font-size: var(--fs-sm, 12px); max-height: 60vh; overflow: auto; }
+.v2d-cmp h4 { margin: 8px 0 4px; }
+.v2d-sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: middle; }
+.v2d-sw.removed { background: #dc2626; }
+.v2d-sw.added { background: #16a34a; }
+.v2d-list { margin: 0; padding-left: 20px; }
+.v2d-table { width: 100%; border-collapse: collapse; }
+.v2d-table td, .v2d-table th { border-bottom: 1px solid var(--border, #d0d7de); padding: 2px 4px; text-align: left; }
+.v2d-table tr.v2d-removed td:nth-child(3) { color: #dc2626; }
+.v2d-table tr.v2d-added td:nth-child(3) { color: #16a34a; }
+.v2d-table tr.v2d-changed td:nth-child(3) { color: #d97706; }

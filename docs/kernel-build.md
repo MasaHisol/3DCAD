@@ -85,6 +85,7 @@
 - サブアセンブリは読み込み・書き出しとも木の構造を保つが、アセンブリ画面は 1 段の構造のため、部品名に経路 (`サブアセンブリ / 部品:1`) を付けて配置する。木の編集は段階 5 以降。
 - カーネルの IGES 変換器は面を B スプライン曲面のまま返す (OCCT 7.6 には形状全体を解析曲面に戻す機能がない)。そのため IGES は TypeScript 側で完全に読めるときはそちらを優先している。
 - PMI (GD&T) は XCAF で読めるが、表示・編集は段階 4 (AP242) で扱う。
+- 段階 4 の PMI 書き出し: 同梱のカーネル (replicad-opencascadejs・独自ビルドとも) は `XCAFDoc_DimTolTool`・`XCAFDimTolObjects_*` を公開していないため、`STEPCAFControl_Writer` では PMI を書けない。そこで STEP を書き出した後に `src/mbd/stepPmi.ts` が AP242 の実体を追記する。意味的 PMI (`SHAPE_ASPECT` + `DIMENSIONAL_SIZE` / `DIMENSIONAL_LOCATION` と公称値・`PLUS_MINUS_TOLERANCE`、`FLATNESS_TOLERANCE` などの幾何公差と `DATUM_SYSTEM`、`DATUM_FEATURE` / `DATUM`) と、表示用の線 (`DRAUGHTING_CALLOUT` → `ANNOTATION_CURVE_OCCURRENCE` → `POLYLINE`、`DRAUGHTING_MODEL`・`DRAUGHTING_MODEL_ITEM_ASSOCIATION`) を書く。制限: 注記は個々の B-rep 面に結び付けていない (`GEOMETRIC_ITEM_SPECIFIC_USAGE` なし。製品全体に付く)。文字は線ではなく注記の名前として入る。表面性状・注記は表示用の線だけ。カーネルを再ビルドして `XCAFDoc_DimTolTool` などを公開すれば、面に結び付いた意味的 PMI に置き換えられる。
 
 ## 将来の作業 (主カーネルの再ビルド)
 1. replicad リポジトリの `packages/replicad-opencascadejs/build-source` を、npm の 1.1.0 と同じコミットで取得する

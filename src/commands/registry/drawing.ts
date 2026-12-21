@@ -93,6 +93,7 @@ export const DRAWING_TAB: LayoutTab = {
     { title: "連動", items: ["dw-show3d"] },
     { title: "検図", items: ["dw-check"] },
     { title: "シート", items: ["dw-sheet", { stack: ["dw-addsheet", "dw-fit", "dw-auto"] }] },
+    { title: "比較", items: ["dw-compare", "dw-version"] },
     { title: "書き出し", items: ["dw-pdf", { stack: ["dw-dxf", "dw-svg"] }] },
     { title: "終了", items: ["dw-close"] },
   ],

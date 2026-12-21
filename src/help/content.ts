@@ -4,6 +4,7 @@
 
 import type { FigureKind } from "./figures";
 import { VIEWER_UX_PAGES } from "./viewerUxPages";
+import { DRAWING2D_PAGES } from "./drawing2dPages";
 
 export interface HelpPage {
   /** リボンのコマンド id (data-cmd) またはファイル操作などの id (help:...)。 */
@@ -412,5 +413,6 @@ p("view-menu", "閲覧時の右クリック操作", "3D 上やモデル ツリ�
 p("help:print", "印刷 / 画像出力", "ビューを印刷するか、画像 (PNG) に保存します。", ["閲覧モードの「印刷」、または「表示」タブの「画像を保存」「高解像度画像」を使います。"], { related: ["vw-print", "shot", "save-image"] });
 
 for (const pg of VIEWER_UX_PAGES) pages.push({ ...pg, cat: "閲覧モード" });
+for (const pg of DRAWING2D_PAGES) pages.push({ ...pg, cat: "図面" });
 
 export const HELP_PAGES: HelpPage[] = pages;

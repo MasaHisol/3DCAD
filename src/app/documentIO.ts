@@ -26,7 +26,7 @@ const openHtmlExport = (app: App) => HTMLVIEWER_COMMANDS[0].run(app);
 // Document I/O: file menu, open / import / save / export and images.
 
 /** Formats that can be imported (file dialogs; the desktop app opens the same list). */
-export const IMPORT_EXTS = ".step,.stp,.igs,.iges,.stl,.obj,.3mf,.glb,.gltf,.ply,.e57,.ifc,.dxf";
+export const IMPORT_EXTS = ".step,.stp,.igs,.iges,.stl,.obj,.3mf,.glb,.gltf,.ply,.e57,.ifc,.dxf,.pdf,.dwg";
 export function fileMenu(app: App, anchor: HTMLElement) {
   const r = anchor.getBoundingClientRect();
   contextMenu(r.left, r.bottom + 2, [
@@ -186,6 +186,10 @@ export async function openOrImport(app: App, f: File) {
       await app.asm.importStep(f.name, await f.text());
     } else if (ext === "e57" || ext === "ifc" || (ext === "ply" && plyIsPointCloud(new Uint8Array(await f.arrayBuffer())))) {
       await app.openReference(f);
+    } else if (ext === "pdf" || ext === "dwg" || (ext === "dxf" && app.viewer.active)) {
+      // 段階 4: 2D drawings open in the 2D viewer (DXF is imported as a sketch when editing)
+      const { loadDrawing2d } = await import("../commands/registry/drawing2d");
+      await (await loadDrawing2d(app)).openDrawing2D(app, f);
     } else if (ext === "dxf") {
       app.importDxf(f.name, decodeDxf(new Uint8Array(await f.arrayBuffer())));
     } else if (["step", "stp", "igs", "iges", "stl", "obj", "3mf", "glb", "gltf", "ply"].includes(ext)) {
@@ -303,10 +307,17 @@ export async function exportFile(app: App, format: "step" | "stl" | "brep" | "ig
     return;
   }
   try {
-    const buf = await app.kernel.exportFile(format, app.store.doc.name, app.store.doc.material.color);
+    let buf: ArrayBuffer | string = await app.kernel.exportFile(format, app.store.doc.name, app.store.doc.material.color);
+    let pmiNote = "";
+    if (format === "step" && app.store.doc.pmi?.length) {
+      // 段階 4: PMI (3D 注記) as AP242 semantic + polyline presentation
+      const [{ addPmiToStep }, { pmiGeometry }] = await Promise.all([import("../mbd/stepPmi"), import("../mbd/resolve")]);
+      const r = addPmiToStep(new TextDecoder().decode(buf), app.store.doc.pmi.map((anno) => ({ anno, geom: pmiGeometry(anno, app.bodies) })));
+      if (r.semantic || r.graphical) ((buf = r.text), (pmiNote = ` (PMI ${Math.max(r.semantic, r.graphical)} 件を AP242 で付加)`));
+    }
     const name = `${app.store.doc.name}.${format === "step" ? "stp" : format === "iges" ? "igs" : format}`;
     download(name, buf, format === "step" ? "application/step" : format === "stl" ? "model/stl" : format === "iges" ? "model/iges" : "application/octet-stream");
-    toast(`${name} をエクスポートしました${format === "step" ? " — Inventor で開けます" : ""}`, "ok");
+    toast(`${name} をエクスポートしました${pmiNote}${format === "step" ? " — Inventor で開けます" : ""}`, "ok");
   } catch (e) {
     toast(`エクスポートに失敗しました: ${(e as Error).message}`, "error");
   }
