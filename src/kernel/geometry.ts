@@ -35,6 +35,7 @@ import { StateCache, defaultCacheBudget, prefixKeys, resumeIndex, type CacheStat
 import { MESH_CACHE_VERSION, PROGRESSIVE_FACES, tessParams, type TessParams, type TessQuality } from "./tessellation";
 import { verifyAgainstFull } from "./verifyRebuild";
 import { copyNames, nameFromSources, nameGenericTool, nameHoleTool, nameProfileTool, namesOf, setNames, type NameSource, type NamingHints } from "./naming";
+import { projectSegments, sampleCurve } from "./hlrseg";
 
 type Shape = R.Shape3D;
 
@@ -1494,88 +1495,7 @@ export function importStl(bytes: Uint8Array): Shape {
 
 type P2 = [number, number];
 
-function circumcircle(a: P2, b: P2, c: P2): { c: P2; r: number } | null {
-  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
-  if (Math.abs(d) < 1e-12) return null;
-  const a2 = a[0] ** 2 + a[1] ** 2, b2 = b[0] ** 2 + b[1] ** 2, c2 = c[0] ** 2 + c[1] ** 2;
-  const cx = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d;
-  const cy = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d;
-  return { c: [cx, cy], r: Math.hypot(a[0] - cx, a[1] - cy) };
-}
-
-/**
- * Adaptive polyline of a free-form 2D curve (ellipse, B-spline): split until the
- * chord deviates less than `tol` mm from the curve (drawings stay smooth when zoomed).
- */
-export function sampleCurve(at: (t: number) => P2, t0: number, t1: number, tol = 0.01, maxPts = 600): P2[] {
-  const out: P2[] = [];
-  const pt = (t: number): P2 => {
-    const v = at(t);
-    return [v[0], v[1]];
-  };
-  const dev = (a: P2, b: P2, m: P2) => {
-    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
-    return l < 1e-12 ? Math.hypot(m[0] - a[0], m[1] - a[1]) : Math.abs((m[0] - a[0]) * dy - (m[1] - a[1]) * dx) / l;
-  };
-  const rec = (ta: number, a: P2, tb: number, b: P2, depth: number) => {
-    const tm = (ta + tb) / 2, m = pt(tm);
-    // also probe the quarter points so an S-shaped span is not taken for straight
-    const q1 = pt((ta + tm) / 2), q3 = pt((tm + tb) / 2);
-    if (depth < 12 && out.length < maxPts && Math.max(dev(a, b, m), dev(a, b, q1), dev(a, b, q3)) > tol) {
-      rec(ta, a, tm, m, depth + 1);
-      rec(tm, m, tb, b, depth + 1);
-    } else out.push(b);
-  };
-  // start from 8 spans so closed curves (first = last point) are handled
-  const n = 8;
-  let ta = t0, a = pt(t0);
-  out.push(a);
-  for (let i = 1; i <= n; i++) {
-    const tb = t0 + ((t1 - t0) * i) / n, b = pt(tb);
-    rec(ta, a, tb, b, 0);
-    ta = tb;
-    a = b;
-  }
-  return out;
-}
-
-/** Curve2D list of a projected Drawing -> simple segments. */
-function drawingSegments(d: R.Drawing, tag: number): Seg2[] {
-  const curves: R.Curve2D[] = [];
-  const walk = (s: unknown) => {
-    if (!s) return;
-    const o = s as { curves?: R.Curve2D[]; blueprints?: unknown[] };
-    if (o.curves) curves.push(...o.curves);
-    if (o.blueprints) o.blueprints.forEach(walk);
-  };
-  walk((d as unknown as { innerShape: unknown }).innerShape);
-  const out: Seg2[] = [];
-  for (const c of curves) {
-    const t = String(c.geomType);
-    const p0 = c.firstPoint as P2, p1 = c.lastPoint as P2;
-    const t0 = c.firstParameter, t1 = c.lastParameter;
-    if (t === "LINE") {
-      if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 1e-9) out.push({ t: "line", a: [p0[0], p0[1]], b: [p1[0], p1[1]], tag });
-    } else if (t === "CIRCLE") {
-      const pm = c.value(t0 + (t1 - t0) * 0.5) as P2, pq = c.value(t0 + (t1 - t0) * 0.25) as P2;
-      const full = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-7;
-      const cc = circumcircle(p0, full ? pq : pm, full ? pm : p1);
-      if (!cc) continue;
-      if (full) out.push({ t: "circle", c: cc.c, r: cc.r, tag });
-      else {
-        const ang = (p: P2) => Math.atan2(p[1] - cc.c[1], p[0] - cc.c[0]);
-        const norm = (x: number) => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-        let a0 = ang(p0), a1 = ang(p1);
-        // store counter-clockwise from a0 to a1, passing through the mid point
-        if (norm(ang(pm) - a0) > norm(a1 - a0)) [a0, a1] = [a1, a0];
-        out.push({ t: "arc", c: cc.c, r: cc.r, a0, a1, tag });
-      }
-    } else {
-      out.push({ t: "poly", pts: sampleCurve((t) => c.value(t) as P2, t0, t1), tag });
-    }
-  }
-  return out;
-}
+export { sampleCurve };
 
 function segBounds(segs: Seg2[], b: [number, number, number, number]) {
   const add = (x: number, y: number) => {
@@ -1688,27 +1608,8 @@ export function drawView(items: { shape: Shape; tag: number }[], v: ViewSpec, th
       }
     }
   }
-  const visible: Seg2[] = [], hidden: Seg2[] = [];
-  const cam = new R.ProjectionCamera([0, 0, 0], dir, xAxis);
-  if (shapes.length) {
-    const all = shapes.length === 1 ? shapes[0].shape : (R.makeCompound(shapes.map((s) => s.shape.clone())) as unknown as Shape);
-    const proj = R.drawProjection(all as never, cam);
-    visible.push(...drawingSegments(proj.visible, shapes.length === 1 ? shapes[0].tag : -1));
-    if (v.hidden !== false) hidden.push(...drawingSegments(proj.hidden, -1));
-    // assemblies: identify which placement each visible edge belongs to (balloons, parts lists)
-    if (shapes.length > 1) {
-      const key = (s: Seg2) => {
-        const p = s.t === "line" ? [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2] : s.t === "poly" ? s.pts[s.pts.length >> 1] : s.c;
-        return `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
-      };
-      const owner = new Map<string, number>();
-      for (const s of shapes) {
-        const own = R.drawProjection(s.shape as never, cam);
-        for (const seg of drawingSegments(own.visible, s.tag)) owner.set(key(seg), s.tag);
-      }
-      for (const seg of visible) seg.tag = owner.get(key(seg)) ?? -1;
-    }
-  }
+  // one exact HLR for all shapes; assembly edges are tagged by placement (hlrseg.ts)
+  const { visible, hidden } = projectSegments(shapes, dir, xAxis, v.hidden !== false);
   // threads, JIS B 0002 simplified representation
   const thin: Seg2[] = [];
   const thr: ViewGeometry["threads"] = [];
