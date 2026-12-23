@@ -1,3 +1,4 @@
+import { jobIndicator } from "../ui/jobsIndicator";
 import { refreshCurvature } from "../commands/surface";
 import { MATERIALS } from "../core/document";
 import { formatNumber } from "../core/expr";
@@ -74,7 +75,7 @@ export function mount(app: App, root: HTMLElement) {
   app.statusDof = h("span", { class: "st-dof" });
   app.statusCoord = h("span", { class: "st-coord" });
   app.statusRegen = h("span", { class: "st-regen" });
-  const status = h("footer", { class: "statusbar" }, app.statusEl, h("span", { class: "spacer" }), app.statusDof, app.statusSel, app.statusCoord, h("span", { class: "st-unit" }, "mm"), app.statusRegen);
+  const status = h("footer", { class: "statusbar" }, app.statusEl, h("span", { class: "spacer" }), app.statusDof, app.statusSel, app.statusCoord, h("span", { class: "st-unit" }, "mm"), app.statusRegen, jobIndicator(document.body));
   root.append(titlebar, ribbonHost, main, status);
 
   app.asm = new AssemblyEnv(app);
@@ -218,7 +219,7 @@ export function mount(app: App, root: HTMLElement) {
       if (!app.viewer.active) setTimeout(() => app.preloadEditing(), 1500);
     })
     .catch((e) => toast(`ジオメトリ カーネルの初期化に失敗しました: ${e.message}`, "error", 10000));
-  app.kernel.onRestart = (reason) => app.onKernelRestart(reason);
+  app.kernel.onRestart = (reason, cancelled) => app.onKernelRestart(reason, cancelled);
 }
 
 /** Fetches the editing modules (sketch editor, CAM / analysis commands, dialogs) in the background. */

@@ -42,6 +42,7 @@ export const ASSEMBLY_COMMANDS: CommandDef[] = [
   asm("asm-create", "作成", "new", "新しいパーツを作成し、アセンブリ内で編集します。", (a) => a.createPart(), edit),
   asm("asm-pattern", "パターン", "rectPattern", "選択したコンポーネントを矩形状 / 円形状に並べます (元に追従)。", (a) => a.patternDialog(), { ...edit, needsSelection: true }),
   asm("asm-library", "標準部品", "library", "ボルト・ナット・座金・ピン・軸受を規格寸法で配置します (コンテンツ センター)。", (_a, app) => openLibrary(app), edit),
+  asm("asm-fasteners", "締結具", "thread", "穴を認識して、ボルト・座金・ナットを長さを自動選定して一括挿入します。", (a) => void import("../../assembly/fasteners/ui").then((m) => m.openFastenerDialog(a)), { ...edit, keywords: ["bolt", "fastener", "ボルト", "ナット", "締結"] }),
   asm("asm-move", "自由移動", "pan", undefined, (a) => a.setDragMode("move"), { ...edit, shortcut: "V", active: (app) => app.asm.dragMode === "move" }),
   asm("asm-rotate", "自由回転", "orbit", undefined, (a) => a.setDragMode("rotate"), { ...edit, shortcut: "G", active: (app) => app.asm.dragMode === "rotate" }),
   asm("asm-constrain", "拘束", "mate", "メイト・フラッシュ・挿入・軸・角度でコンポーネントの位置を決めます。", (a) => a.startConstraint(), {
@@ -103,7 +104,7 @@ export const ASSEMBLY_TAB: LayoutTab = {
   label: "組立",
   env: "assembly",
   panels: [
-    { title: "コンポーネント", items: ["asm-place", "asm-create", "asm-pattern", "asm-library"] },
+    { title: "コンポーネント", items: ["asm-place", "asm-create", "asm-pattern", "asm-library", "asm-fasteners"] },
     { title: "位置", items: [{ stack: ["asm-move", "asm-rotate"] }] },
     { title: "関係", items: ["asm-constrain", { stack: ["asm-mate", "asm-insert", "asm-axis"] }] },
     { title: "モーション", items: ["asm-drive", "asm-analysis", "asm-explode"] },
