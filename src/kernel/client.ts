@@ -139,8 +139,8 @@ export class KernelClient {
   dropEngine(key: string): Promise<boolean> {
     return this.call({ kind: "dropEngine", key });
   }
-  exportAssembly(format: "step" | "stl" | "iges", placements: Placement[], withRoutes = false, name?: string): Promise<ArrayBuffer> {
-    return this.job(`${format.toUpperCase()} 書き出し (アセンブリ)`, { kind: "exportAssembly", format, placements, withRoutes, name });
+  exportAssembly(format: "step" | "stl" | "iges", placements: Placement[], withRoutes = false, name?: string, tree?: import("../assembly/nested/nested").ExportNode[]): Promise<ArrayBuffer> {
+    return this.job(`${format.toUpperCase()} 書き出し (アセンブリ)`, { kind: "exportAssembly", format, placements, withRoutes, name, ...(tree ? { tree } : {}) });
   }
   /** STEP assembly -> one STEP part per product and the placed instances. */
   stepAssembly(text: string): Promise<import("./exchange").StepAssembly> {

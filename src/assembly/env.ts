@@ -25,6 +25,8 @@ import { AsmViewing } from "./viewing";
 import { BomPanel } from "../ui/bomPanel";
 import { openInterferencePanel, renderLegend } from "../ui/asmViewUi";
 import { edgeGeo, faceGeo, geoFromRef, meshEdgeRef, meshFaceRef } from "./toporef";
+import { NestedAsm } from "./nested/ui";
+import { followSubs, rigidSubJoints, subsFromStepTree } from "./nested/nested";
 import { IDENTITY, newAssembly, type AsmComponent, type AsmConstraint, type AsmConstraintType, type AssemblyDocument, type GeoRef } from "./types";
 
 const PALETTE = ["#c9ced6", "#9fb7d6", "#d8c39a", "#a9c9a4", "#d3a6a6", "#b8a9d6", "#9fd0cf", "#d6b38f"];
@@ -105,6 +107,8 @@ export class AssemblyEnv {
   readonly routes: RouteManager = new RouteManager(this);
   /** Viewing: visibility, transparency, colour modes, saved views, interference (stage 2). */
   readonly viewing: AsmViewing = new AsmViewing(this);
+  /** Nested assemblies (sub-assemblies, edit in place) and in-context design (stage 5). */
+  readonly nested: NestedAsm = new NestedAsm(this);
   /** Called after the selection changed (BOM panel). */
   readonly selectionListeners = new Set<() => void>();
 
@@ -139,6 +143,8 @@ export class AssemblyEnv {
     this.updating = (async () => {
       try {
         await this.rebuildParts();
+        // in-context parts follow the faces they reference (a few passes for chains)
+        for (let k = 0; k < 3 && this.nested.syncContext(); k++) await this.rebuildParts();
         this.resolveRefs();
         this.solve();
         this.render();
@@ -400,12 +406,16 @@ export class AssemblyEnv {
       }
     };
     follow();
-    let rep = solveAssembly(mats, fixed, this.solverConstraints());
+    // rigid sub-assemblies move as one body (hidden rigid joints)
+    const joints = rigidSubJoints(doc, this.nested.editing);
+    const cons = () => [...this.solverConstraints(), ...joints];
+    const before = new Map(doc.components.map((c) => [c.id, c.matrix]));
+    let rep = solveAssembly(mats, fixed, cons());
     if (doc.patterns?.length) {
       // the source may have moved: re-place the instances and settle the components attached to them
       for (let k = 0; k < 5; k++) {
         follow();
-        rep = solveAssembly(mats, fixed, this.solverConstraints());
+        rep = solveAssembly(mats, fixed, cons());
         if (rep.iterations <= 1) break;
       }
       follow();
@@ -418,8 +428,10 @@ export class AssemblyEnv {
       return { ...c, matrix: arr };
     });
     if (changed) this.store.patch((d) => (d.components = next), "solve");
+    const subs = changed ? followSubs(this.doc, before) : null;
+    if (subs) this.store.patch((d) => (d.subassemblies = subs), "solve");
     try {
-      this.dof = analyzeDof(this.doc.components.map((c) => ({ ...c, grounded: c.grounded || !!c.patternOf })), this.solverConstraints());
+      this.dof = analyzeDof(this.doc.components.map((c) => ({ ...c, grounded: c.grounded || !!c.patternOf })), cons());
     } catch {
       this.dof = null;
     }
@@ -1048,6 +1060,8 @@ export class AssemblyEnv {
       { label: "ファイルから配置… (.3dcp / STEP)", icon: "open", action: () => this.placeFromFile() },
       { label: "現在のパーツ ファイルを配置", icon: "part", disabled: !this.app.store.doc.features.length, action: () => this.placeDocument(structuredClone(this.app.store.doc)) },
       { label: "新しいパーツを作成して配置", icon: "new", action: () => this.createPart() },
+      { label: "アセンブリ (.3dca) をサブアセンブリとして配置…", icon: "assembly", action: () => this.nested.placeAssemblyFile() },
+      { label: "アセンブリ上でパーツを作成 (他の部品の面を参照)", icon: "sketch", action: () => this.nested.startInContext() },
       { label: "標準部品から配置… (ボルト・ナット・座金・ピン・軸受)", icon: "library", action: () => openLibrary(this.app) },
     ];
     if (this.doc.parts.length) {
@@ -1112,10 +1126,16 @@ export class AssemblyEnv {
     const first = this.doc.components.length === 0;
     this.store.mutate("STEP アセンブリを配置", (d) => {
       r.parts.forEach((p, i) => d.parts.push({ id: ids[i], name: p.name, kind: "step", step: p.step, fileName, color: p.color }));
-      // instances inside sub-assemblies keep their path in the name (the assembly itself is flat)
-      const nameOf = (c: (typeof r.comps)[number]) => (c.path && c.path.length > 2 ? c.path.slice(1).join(" / ") : c.name);
+      // instance names stay as in the file; the sub-assembly levels become the component path
+      const nameOf = (c: (typeof r.comps)[number]) => c.name;
       // the sub-assembly levels (without the root product and the instance) group the browser tree
-      r.comps.forEach((c, i) => d.components.push({ id: uid("cm"), name: nameOf(c), partId: ids[c.part], matrix: c.matrix, grounded: first && i === 0, ...(c.path && c.path.length > 2 ? { path: c.path.slice(1, -1) } : {}) }));
+      const pre = this.nested.placedPath() ?? [];
+      r.comps.forEach((c, i) => {
+        const p = [...pre, ...(c.path && c.path.length > 2 ? c.path.slice(1, -1) : [])];
+        d.components.push({ id: uid("cm"), name: nameOf(c), partId: ids[c.part], matrix: c.matrix, grounded: first && i === 0, ...(p.length ? { path: p } : {}) });
+      });
+      // sub-assembly placements from the STEP product structure (kept on STEP export)
+      if (r.tree) d.subassemblies = [...(d.subassemblies ?? []), ...subsFromStepTree(r.tree).map((s) => ({ ...s, path: [...pre, ...s.path] }))];
     });
     setTimeout(() => this.app.vp.fitAll(), 50);
     toast(`${fileName}: 部品 ${r.parts.length} 種類・コンポーネント ${r.comps.length} 個を配置しました (名前・色・位置を読み込み)`, "ok");
@@ -1136,7 +1156,8 @@ export class AssemblyEnv {
     }
     const n = this.doc.components.filter((c) => c.partId === partId).length + 1;
     const id = uid("cm");
-    this.store.mutate("配置", (d) => d.components.push({ id, name: `${part.name}:${n}`, partId, matrix: m, grounded: first }));
+    const path = this.nested.placedPath();
+    this.store.mutate("配置", (d) => d.components.push({ id, name: `${part.name}:${n}`, partId, matrix: m, grounded: first, ...(path ? { path } : {}) }));
     this.select([id]);
     if (first) setTimeout(() => this.app.vp.fitAll(), 50);
     toast(first ? `${part.name} を配置しました (最初のコンポーネントは接地されます)` : `${part.name} を配置しました — 「拘束」で位置を決めます`, "ok");
@@ -1180,7 +1201,7 @@ export class AssemblyEnv {
     try {
       const withRoutes = this.routes.hasRoutes() && (await this.routes.ensureBuilt()) > 0;
       await this.ensureBrep();
-      const buf = await this.app.kernel.exportAssembly("step", this.placements(), withRoutes, this.doc.name);
+      const buf = await this.app.kernel.exportAssembly("step", this.placements(), withRoutes, this.doc.name, this.nested.stepTree() ?? undefined);
       download(`${this.doc.name}.stp`, buf, "application/step");
       toast(`${this.doc.name}.stp をエクスポートしました — Inventor で開けます`, "ok");
     } catch (e) {

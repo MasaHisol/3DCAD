@@ -125,6 +125,11 @@ export function validateAssembly(raw: unknown): Checked<AssemblyDocument> {
     const pids = new Set(doc.patterns.map((p) => p.id));
     for (const c of doc.components) if (c.patternOf && !pids.has(c.patternOf.pattern)) delete c.patternOf;
   }
+  // nested assemblies: component paths and sub-assembly records (stage 5)
+  for (const c of doc.components) if (c.path !== undefined && !(Array.isArray(c.path) && c.path.every((x) => typeof x === "string"))) delete c.path;
+  if (doc.subassemblies !== undefined)
+    doc.subassemblies = Array.isArray(doc.subassemblies) ? doc.subassemblies.filter((s) => isObj(s) && Array.isArray(s.path) && s.path.length > 0 && s.path.every((x) => typeof x === "string") && finite(s.matrix, 16)) : [];
+  for (const p of doc.parts) if (p.context && (!isObj(p.context) || !compIds.has(p.context.comp))) delete p.context;
   if (doc.components.length && !doc.components.some((c) => c.grounded)) {
     doc.components[0].grounded = true;
     warnings.push("接地されたコンポーネントがなかったため、最初のコンポーネントを接地しました");
