@@ -164,6 +164,7 @@ export const ELEMENTS: TextChapter[] = [
 <p>小歯車 (ピニオン) で大歯車を回すと、回転は遅くなり、トルクは大きくなります (減速)。動力 (トルク × 回転数) は効率の分だけ減ってそのまま伝わります。</p>
 <div data-widget="gear"></div>
 <div data-widget="3d-gears"></div>
+<p class="tb-simlink"><a href="#/sim/gear" data-sim-link="gear">▶ 機構シミュレータで「歯車列」を動かす</a></p>
 <p class="tb-caption">3D 図: 赤い印で回転数を数えると、速度比 i = z₂ / z₁ が確かめられます。歯数の組合せを変えてみましょう。</p>
 <h2>歯車の種類</h2>
 <table class="tb-table">
@@ -666,8 +667,11 @@ F = 1 なら入力 1 つで動きが決まる<b>限定連鎖</b>、F = 0 なら�
 </svg>
 <p class="tb-caption">図: てこクランク機構 (a = 20, b = 70, c = 50, d = 60 の比で作図)。最短リンク a が 1 回転すると、てこ c が破線の範囲で揺動する</p>
 <div data-widget="linkage"></div>
+<p class="tb-simlink"><a href="#/sim/fourbar" data-sim-link="fourbar">▶ 機構シミュレータで「四節リンク」を動かす</a></p>
+<p class="tb-simlink"><a href="#/sim/slidercrank" data-sim-link="slidercrank">▶ 機構シミュレータで「スライダクランク」を動かす</a></p>
 <h2>カム機構</h2>
 <p>カムの輪郭の形で、従動節に<b>自由な動き</b> (上昇・停留・下降の時間配分) を与えられます。自動機の間欠動作に多く使われます。</p>
+<p class="tb-simlink"><a href="#/sim/cam" data-sim-link="cam">▶ 機構シミュレータで「カム・フォロワ」を動かす</a></p>
 <ul>
   <li>変位曲線は、速度・加速度が急変しない曲線 (変形正弦など) を選ぶ — 急変すると衝撃・騒音</li>
   <li>圧力角 (カムが従動節を押す角度) は 30° 程度以下に</li>

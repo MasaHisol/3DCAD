@@ -7,7 +7,11 @@ import { download } from "../ui/dom";
 import * as THREE from "three";
 import { kinematics, minDistance, triSet, type MotionSample, type TriSet } from "./kinematics";
 import { MATERIALS } from "../core/document";
-import { meshMass, minMax, peakRms, profileValue, sizingHint, solveDynamics, toCsv, worldPointMm, type BodyMass, type DynResult, type ExtLoad, type Frame, type SpringDef, type V3 } from "./dynamics";
+import { couplingSection, type CouplingControl } from "./mech/couplingUi";
+import { DRIVE_LABELS, driveAt, parseTable, type DriveKind } from "./mech/drive";
+import { jointReactions, jointTree } from "./mech/reactions";
+import { plotSvg } from "./mech/plot";
+import { meshMass, minMax, peakRms, sizingHint, solveDynamics, toCsv, worldPointMm, type BodyMass, type DynResult, type ExtLoad, type Frame, type SpringDef, type V3 } from "./dynamics";
 
 /**
  * Drive constraint (Inventor 拘束を駆動): step an angle / offset constraint
@@ -39,11 +43,13 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
   const st = { from: String(cur), to: String(target.type === "angle" ? cur + 90 : cur + 20), steps: "60", collide: false, reverse: false };
   let timer = 0;
   let running = false;
+  let cpl: CouplingControl | null = null;
 
   const setValue = (v: number) => {
     const c = env.doc.constraints.find((x) => x.id === target.id);
     if (!c) return;
     c.offset = formatNumber(v, 4);
+    cpl?.apply(v);
     env.solve();
     env.render();
   };
@@ -90,6 +96,7 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
       const end = c.offset;
       // restore the original value and positions first, so the undo snapshot is consistent
       c.offset = original;
+      cpl?.restore();
       env.solve();
       if (keep && end !== original) {
         env.store.mutate("拘束を駆動", (d) => (d.constraints.find((x) => x.id === target.id)!.offset = end));
@@ -113,6 +120,7 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
   panel.expr(sec, "終了", st.to, unit, (e) => (st.to = e));
   panel.expr(sec, "ステップ数", st.steps, "", (e) => (st.steps = e));
   panel.checkbox(sec, "干渉を検出したら停止", st.collide, (v) => (st.collide = v));
+  cpl = couplingSection(env, panel, target, cur);
   const play = panel.section("再生");
   const row = document.createElement("div");
   row.className = "drive-btns";
@@ -145,7 +153,9 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
   // ---- motor / loads (dynamics)
   const dyn = {
     on: true,
-    profile: "constant" as "constant" | "trapezoid",
+    profile: "constant" as DriveKind,
+    cycles: "1",
+    table: "0, 0\n1, 90",
     acc: "25",
     gravity: "-z",
     loads: [] as { comp: string; kind: "force" | "torque"; point: string; vec: string }[],
@@ -153,8 +163,17 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
   };
   const ds = panel.section("モーター・荷重 (動力学)");
   panel.checkbox(ds, "必要トルク・動力を計算", dyn.on, (v) => (dyn.on = v));
-  panel.select(ds, "速度プロファイル", [{ value: "constant", label: "等速" }, { value: "trapezoid", label: "台形 (加速-定速-減速)" }], dyn.profile, (v) => (dyn.profile = v as typeof dyn.profile)).dataset.k = "motion-profile";
-  panel.expr(ds, "加減速時間の割合", dyn.acc, "%", (e) => (dyn.acc = e));
+  panel.select(ds, "駆動曲線", (Object.keys(DRIVE_LABELS) as DriveKind[]).map((k) => ({ value: k, label: DRIVE_LABELS[k] })), dyn.profile, (v) => (dyn.profile = v as DriveKind)).dataset.k = "motion-profile";
+  panel.expr(ds, "加減速時間の割合 (台形)", dyn.acc, "%", (e) => (dyn.acc = e));
+  panel.expr(ds, "往復の回数 (正弦波)", dyn.cycles, "", (e) => (dyn.cycles = e));
+  const tab = document.createElement("textarea");
+  tab.className = "field-input motion-table";
+  tab.dataset.k = "motion-table";
+  tab.rows = 3;
+  tab.value = dyn.table;
+  tab.title = "表: 1 行に「時刻 s, 値」";
+  tab.addEventListener("input", () => (dyn.table = tab.value));
+  ds.appendChild(tab);
   panel.select(ds, "重力", [{ value: "none", label: "なし" }, { value: "-z", label: "−Z 方向 9.81 m/s²" }, { value: "-y", label: "−Y 方向 9.81 m/s²" }, { value: "-x", label: "−X 方向 9.81 m/s²" }], dyn.gravity, (v) => (dyn.gravity = v)).dataset.k = "motion-gravity";
   const text = (parent: HTMLElement, label: string, value: string, onChange: (v: string) => void, key?: string) => {
     const input = document.createElement("input");
@@ -300,6 +319,7 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
     if (running) return;
     const v = values();
     let a: number, b: number, n: number, T: number, accF = 0.25;
+    let curve: Parameters<typeof driveAt>[0] = { kind: "constant" };
     try {
       a = evalWith(v, st.from);
       b = evalWith(v, st.to);
@@ -308,6 +328,8 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
       if (!(T > 0)) throw new Error("所要時間は正の値にしてください");
       accF = evalWith(v, dyn.acc) / 100;
       if (dyn.profile === "trapezoid" && !(accF > 0 && accF <= 0.5)) throw new Error("加減速時間の割合は 0〜50 % にしてください");
+      curve = { kind: dyn.profile, accFrac: accF, cycles: evalWith(v, dyn.cycles), table: parseTable(dyn.table) };
+      if (dyn.profile === "table" && curve.table!.length < 2) throw new Error("表には「時刻, 値」を 2 行以上入力してください");
     } catch (e) {
       panel.setError((e as Error).message);
       return;
@@ -341,7 +363,7 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
     const matOf = (id: string) => env.doc.components.find((c) => c.id === id)!.matrix;
     for (let i = 0; i <= n && running; i++) {
       const t = (T * i) / n;
-      const val = profileValue(dyn.profile, a, b, T, t, accF);
+      const val = driveAt(curve, a, b, T, t).q;
       setValue(val);
       drive.push(val);
       const cur = env.doc.components.find((c) => c.id === comp.id)!;
@@ -399,6 +421,7 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
     if (pairD.length) out.appendChild(chart("距離 A↔B mm", k.t, pairD));
 
     let dr: DynResult | null = null;
+    let reactions = new Map<string, number[]>();
     const effU = unit === "deg" ? "N·m" : "N", effName = unit === "deg" ? "トルク" : "駆動力";
     if (dyn.on) {
       const gv: V3 = dyn.gravity === "none" ? [0, 0, 0] : dyn.gravity === "-x" ? [-9.81, 0, 0] : dyn.gravity === "-y" ? [0, -9.81, 0] : [0, 0, -9.81];
@@ -417,6 +440,13 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
       out.appendChild(chart(`${effName} ${effU}`, dr.t, dr.effort));
       out.appendChild(chart("動力 W", dr.t, dr.power));
       dr.springForce.forEach((f, i) => out.appendChild(chart(`ばね ${i + 1} の力 N`, dr!.t, f)));
+      const joints = env.doc.constraints.filter((c) => !c.suppressed).map((c) => ({ id: c.id, a: c.a.comp, b: c.b.comp }));
+      reactions = jointReactions(frames, bodies, gv, loads, jointTree(env.doc.components, joints));
+      const rx = document.createElement("div");
+      rx.dataset.k = "motion-reactions";
+      const nameOf = (id: string) => env.doc.constraints.find((c) => c.id === id)?.name ?? id;
+      rx.innerHTML = plotSvg("拘束 (関節) の反力", dr.t, [...reactions].map(([id, d]) => ({ name: nameOf(id), data: d })), { yLabel: "N", xLabel: "時間 s" });
+      out.appendChild(rx);
     }
     if (tools.trace && trace.length > 1) {
       env.motionTrace = trace;
@@ -450,6 +480,7 @@ export function startDrive(env: AssemblyEnv, constraintId?: string) {
           { name: "potential_J", data: dr.potential },
         );
         dr.springForce.forEach((f, i) => cols.push({ name: `spring${i + 1}_N`, data: f }));
+        for (const [id, d] of reactions) cols.push({ name: `reaction_${env.doc.constraints.find((c) => c.id === id)?.name ?? id}_N`, data: d });
       }
       download(`${env.doc.name}_モーション.csv`, toCsv(cols), "text/csv");
     });

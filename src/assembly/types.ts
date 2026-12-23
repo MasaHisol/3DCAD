@@ -78,6 +78,8 @@ export interface AssemblyDocument {
   markup?: import("../markup/types").MarkupFile;
   /** Saved display states (表示状態 / ビュー); absent in older files. */
   views?: import("./views").SavedView[];
+  /** Assembly steps (組立手順アニメーション). */
+  steps?: import("./steps/model").AsmStep[];
   /** Interference pairs to ignore (press fits…), as pairKey(a, b). */
   interferenceIgnore?: string[];
 }

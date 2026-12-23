@@ -324,6 +324,7 @@ export const MECHATRONICS2: TextChapter[] = [
   <tr><td>スカラ</td><td>4 (回転 3 + 直動 1)</td><td>組立・搬送</td></tr>
   <tr><td>垂直多関節</td><td>6 (回転 × 6)</td><td>溶接・塗装・ハンドリング</td></tr>
 </table>
+<p class="tb-simlink"><a href="#/sim/slidercrank" data-sim-link="slidercrank">▶ 機構シミュレータで「スライダクランク」を動かす</a></p>
 <h2>順運動学 (2 リンク平面アーム)</h2>
 <p>リンク長 L1, L2、第 1 関節角 θ1 (x 軸から)、第 2 関節角 θ2 (第 1 リンクから) のとき、先端位置は</p>
 <div class="tb-math">\\begin{aligned} x &= L_1 \\cos\\theta_1 + L_2 \\cos(\\theta_1 + \\theta_2) \\\\ y &= L_1 \\sin\\theta_1 + L_2 \\sin(\\theta_1 + \\theta_2) \\end{aligned}</div>
