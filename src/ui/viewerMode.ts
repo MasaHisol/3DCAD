@@ -35,10 +35,10 @@ export interface ViewerPanel {
 
 /** The viewer tab, by command id. Ids without a definition (e.g. not added yet) are skipped. */
 export const VIEWER_PANELS: ViewerPanel[] = [
-  { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image", "vw-copy", "vw-recent", "export-html"] },
+  { title: "ファイル", ids: ["vw-open", "vw-print", "shot", "save-image", "vw-copy", "vw-recent", "export-html", "draw2d-open", "draw2d-dwg"] },
   { title: "ナビゲート", ids: ["home", "fit", "vw-fit-sel", "look", "ortho", "persp", "vw-views", "vw-walk", "vw-present"] },
   { title: "表示スタイル", ids: ["st-se", "st-s", "st-h", "st-w", "realistic", "photoreal"] },
-  { title: "比較", ids: ["compare-open", "compare-revision", "compare-heatmap", "compare-structure", "compare-close"] },
+  { title: "比較", ids: ["compare-open", "compare-revision", "compare-heatmap", "compare-structure", "compare-close", "draw2d-compare"] },
   { title: "測定・断面", ids: ["measure", "measure-hole", "measure-pcd", "measure-thickness", "measure-clearance", "measure-notes", "vw-measure-pt", "vw-snap", "section"] },
   { title: "アセンブリ", ids: ["asm-explode", "asm-isolate", "asm-showall", "asm-visibility", "asm-transparent", "asm-bom", "asm-colorby", "asm-views", "asm-interference", "asm-light"] },
   { title: "マークアップ", ids: ["markup-pin", "markup-freehand", "markup-arrow", "markup-cloud", "markup-dim", "markup-stamp", "markup-list", "markup-report", "markup-save"] },

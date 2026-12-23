@@ -164,3 +164,25 @@ export function featureCoords(g: ViewGeometry, axis: 0 | 1): number[] {
   for (const q of g.visible) if (q.t === "circle") vals.push(q.c[axis]);
   return [...new Set(vals.map((x) => +x.toFixed(4)))].sort((a, b) => a - b);
 }
+
+/**
+ * A drawn vertex on the view outline at the minimum / maximum of one axis
+ * (preferring the given end of the other axis). Dimension references must
+ * sit on real vertices: a bounding-box corner that is not one would be
+ * re-snapped to a nearby, wrong vertex when the view is regenerated.
+ */
+export function boundVertex(g: ViewGeometry, axis: 0 | 1, side: "min" | "max", other: "min" | "max"): Vec2 {
+  const b = side === "min" ? g.bounds[axis] : g.bounds[axis + 2];
+  const o = 1 - axis;
+  let best: Vec2 | null = null;
+  for (const q of g.visible) {
+    if (q.t !== "line") continue;
+    for (const p of [q.a, q.b])
+      if (Math.abs(p[axis] - b) < 1e-4 && (!best || (other === "max" ? p[o] > best[o] : p[o] < best[o]))) best = p;
+  }
+  if (best) return [best[0], best[1]];
+  const c: Vec2 = [0, 0];
+  c[axis] = b;
+  c[o] = other === "min" ? g.bounds[o] : g.bounds[o + 2];
+  return c;
+}

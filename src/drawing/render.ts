@@ -374,7 +374,7 @@ function renderAnno(a: Anno, views: Map<string, DView>, ctx: RenderCtx): string 
       const dx = q[0] - p[0], dy = q[1] - p[1];
       const l = Math.hypot(dx, dy) || 1;
       const e = 2.5;
-      return `${open("centerline")}<path d="M${f(p[0] - (dx / l) * e)} ${f(p[1] - (dy / l) * e)}L${f(q[0] + (dx / l) * e)} ${f(q[1] + (dy / l) * e)}" stroke-dasharray="8 1.5 1 1.5"/></g>`;
+      return `${open("centerline")}<path d="M${f(p[0] - (dx / l) * e)} ${f(p[1] - (dy / l) * e)}L${f(q[0] + (dx / l) * e)} ${f(q[1] + (dy / l) * e)}"${a.lineType === "solid" ? "" : a.lineType === "dashed" ? ` stroke-dasharray="3 1.2"` : ` stroke-dasharray="8 1.5 1 1.5"`}/></g>`;
     }
   }
 }
@@ -537,7 +537,7 @@ function titleBlock(ctx: RenderCtx, w: number, h: number): string {
     `<rect x="${f(x)}" y="${f(y)}" width="${f(ww)}" height="${f(hh)}"/>` +
     text(x + 1.2, y + 2.6, label, 2, "start", 0, ` fill="#444"`) +
     text(x + 2, y + hh - 1.6, value, big ? 5 : 3.2, "start");
-  let out = `<g class="title-block" stroke="#000" stroke-width="${W.thin}" fill="none">`;
+  let out = `<g class="title-block${ctx.selected?.has("__title") ? " sel" : ""}" stroke="#000" stroke-width="${W.thin}" fill="none">`;
   out += cell(x0, y0, 120, rowH * 2, "名称", t.title, true);
   out += cell(x0 + 120, y0, 60, rowH * 2, "図番", t.number, true);
   out += cell(x0, y0 + rowH * 2, 50, rowH, "材質", t.material);

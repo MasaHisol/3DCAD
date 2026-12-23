@@ -55,7 +55,8 @@ export function attachTopo(r: GRef, bodies: BodyMesh[], spec: Pick<ViewSpec, "di
         if (r.kind === "circle") ok = ok && Math.abs((q.r ?? 0) - (r.r ?? 0)) < tol;
         if (!ok) continue;
         // nearest to the viewer wins (the visible one of coincident projections)
-        const depth = -dot(e.mid, dir);
+        // `dir` points from the model towards the viewer
+        const depth = dot(e.mid, dir);
         if (!best || depth > best.depth + 1e-9) best = { topo: { name: names[i], at, body: bi }, depth };
       }
     });

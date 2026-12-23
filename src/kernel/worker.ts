@@ -8,6 +8,9 @@ import { buildRoutes, routeInterference, routeShapes } from "./route";
 import { exportIgesNative, exportStepXcaf, importStepAssembly } from "./exchange";
 import { extKernel, extKernelError, extKernelIfLoaded, setExtLoader } from "./ext";
 import { hlrProject } from "./hlr";
+import { cachedViews, geomId, ViewCache } from "./viewcache";
+
+const viewCache = new ViewCache();
 import { runMeasure } from "../measure/kernel";
 import { interferenceEx } from "./interferenceK";
 import { sectionShapes } from "./section";
@@ -74,11 +77,20 @@ async function handle(req: WorkerRequest): Promise<{ result: unknown; transfer: 
       engines.delete(req.key);
       return { result: true, transfer: [] };
     case "drawViews": {
-      const items = req.placements
-        ? placed(req.placements).map((x) => ({ shape: x.shape, tag: x.index }))
-        : eng.bodies.map((shape, i) => ({ shape, tag: i }));
-      const threads = req.placements ? placedThreads(req.placements) : eng.threads;
-      return { result: req.views.map((v) => drawView(items, v, threads)), transfer: [] };
+      // cache by geometry identity + view parameters: only changed views are projected
+      const src = req.placements
+        ? req.placements.map((p) => `${engineFor(p.key).bodies.map(geomId).join(",")}@${p.matrix.join(",")}`).join(";")
+        : eng.bodies.map(geomId).join(",");
+      const threadsOf = () => (req.placements ? placedThreads(req.placements) : eng.threads);
+      const source = `${src}|${JSON.stringify(threadsOf())}`;
+      const result = cachedViews(viewCache, source, req.views, (todo) => {
+        const items = req.placements
+          ? placed(req.placements).map((x) => ({ shape: x.shape, tag: x.index }))
+          : eng.bodies.map((shape, i) => ({ shape, tag: i }));
+        const threads = threadsOf();
+        return todo.map((v) => drawView(items, v, threads));
+      });
+      return { result, transfer: [] };
     }
     case "exportAssembly": {
       let blob: Blob;

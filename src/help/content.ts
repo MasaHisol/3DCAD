@@ -4,6 +4,7 @@
 
 import type { FigureKind } from "./figures";
 import { VIEWER_UX_PAGES } from "./viewerUxPages";
+import { DRAWING2D_PAGES } from "./drawing2dPages";
 
 export interface HelpPage {
   /** リボンのコマンド id (data-cmd) またはファイル操作などの id (help:...)。 */
@@ -359,9 +360,12 @@ const dimStyle = (id: string, title: string, what: string) =>
 dimStyle("dw-style-base", "並列寸法", "基準面からの並列寸法");
 dimStyle("dw-style-chain", "直列寸法", "直列 (前の穴から)");
 dimStyle("dw-style-ord", "座標寸法", "原点からの座標寸法 (累進)");
+p("dw-show3d", "3D で表示", "図面の寸法やビューを選ぶと、対応する 3D モデルの面・エッジをオレンジ色で強調した小さな 3D ビューを表示します。寸法は記入したエッジの位相名 (トポロジー ネーミング) で 3D と結び付いているため、モデルを編集した後も同じエッジを指します。", ["図面で寸法またはビューをクリックして選択します。", "「3D で表示」をクリックするか、右クリック メニューの「3D で表示」を選びます。", "開いている間は図面の選択に追従します。3D ビューはドラッグで回転できます。"], { related: ["dw-dim", "dw-autodim"] });
 p("dw-arrange", "寸法を整列", "重なった寸法を段に並べ替え、引出し寸法の文字を離します。", ["「寸法を整列」をクリックします。"], { related: ["dw-autodim"] });
 p("dw-holetable", "穴テーブル", "穴に記号 (A1, B1 …) を付け、原点からの座標と径の表を配置します。", ["ビューを選択し、「穴テーブル」をクリックします。"], { related: ["dw-hole", "dw-style-ord"], lessons: ["6-6"] });
 p("dw-autoballoon", "自動風船", "部品表の品番に合わせて風船を自動配置します (アセンブリ)。", ["組立図のビューを選び、「自動風船」をクリックします。"], { related: ["dw-balloon", "dw-parts"], lessons: ["6-7"] });
+p("dw-autodraw", "図面の自動作成", "現在のパーツの図面を 1 回の操作で作ります。ビュー (正面・平面・右側面・等角) を選び、穴やポケットなど内部形状があるときは平面図の代わりに断面図 A-A を置き、用紙に収まる推奨尺度 (JIS Z 8314) で配置して、全体寸法・穴径・穴位置・R を重複や重なりのないように記入します。", ["パーツの図面を開き、「自動化」の「図面の自動作成」をクリックします。", "作成後に「検図」で寸法の不足がないことを確認できます。", "アクティブなシートのビューと注記は作り直されます (元に戻すで戻せます)。"], { related: ["dw-autodim", "dw-check", "dw-auto"], lessons: ["6-6"] });
+p("dw-check", "検図 (JIS・ISO チェック)", "図面を JIS・ISO の基本ルールでチェックし、結果をパネルに一覧表示します。", ["「検図」をクリックすると結果パネルが開きます。", "項目をクリックすると、図面上の該当する寸法・注記・ビュー・表題欄が選択されます。", "直したら「再チェック」を押します。"], { related: ["dw-autodraw", "dw-autodim", "dw-sheet"], tips: ["チェック項目: 線の種類 (中心線は細い一点鎖線、断面図・等角図にかくれ線をかかない)、重複寸法、寸法の不足 (全体寸法・穴径・穴位置・R)、はめあい径の公差・普通公差・データム、表題欄の空欄と尺度、注記の重なり。", "学習センターの「検図ドリル」で練習できます。"] });
 p("dw-set", "図面セット", "組立図に加えて、部品ごとの部品図 (寸法付き) をシートとして一括作成します。", ["アセンブリの図面で「図面セット」をクリックします。"], { related: ["dw-addsheet", "dw-autodim"], lessons: ["6-7"] });
 p("dw-sheet", "シート設定", "用紙サイズ・向き・表題欄を設定します。", ["「シート設定」をクリックし、用紙と表題欄の項目を入力します。"], { related: ["dw-addsheet", "revisions"], lessons: ["6-8"], chapters: ["drawing-format"] });
 p("dw-addsheet", "シートを追加", "図面に新しいシートを追加します。", ["「シートを追加」をクリックします。"], { related: ["dw-sheet"] });
@@ -409,5 +413,6 @@ p("view-menu", "閲覧時の右クリック操作", "3D 上やモデル ツリ�
 p("help:print", "印刷 / 画像出力", "ビューを印刷するか、画像 (PNG) に保存します。", ["閲覧モードの「印刷」、または「表示」タブの「画像を保存」「高解像度画像」を使います。"], { related: ["vw-print", "shot", "save-image"] });
 
 for (const pg of VIEWER_UX_PAGES) pages.push({ ...pg, cat: "閲覧モード" });
+for (const pg of DRAWING2D_PAGES) pages.push({ ...pg, cat: "図面" });
 
 export const HELP_PAGES: HelpPage[] = pages;
