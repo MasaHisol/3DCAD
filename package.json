@@ -37,7 +37,6 @@
     "e2e:viewctx": "node scripts/e2e-viewctx.mjs",
     "e2e:measure": "node scripts/e2e-measure.mjs",
     "e2e:asmview": "node scripts/e2e-asmview.mjs",
-    "e2e:asm-nested": "node scripts/e2e-asm-nested.mjs",
     "e2e:view": "node scripts/e2e-view.mjs",
     "e2e:rebuild": "node scripts/e2e-rebuild.mjs",
     "bench:rebuild": "node scripts/bench-rebuild.mjs",

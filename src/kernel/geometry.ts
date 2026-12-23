@@ -36,6 +36,7 @@ import { MESH_CACHE_VERSION, PROGRESSIVE_FACES, tessParams, type TessParams, typ
 import { verifyAgainstFull } from "./verifyRebuild";
 import { copyNames, nameFromSources, nameGenericTool, nameHoleTool, nameProfileTool, namesOf, setNames, type NameSource, type NamingHints } from "./naming";
 import { projectSegments, sampleCurve } from "./hlrseg";
+import { compoundOf } from "./compound";
 
 type Shape = R.Shape3D;
 
@@ -1344,7 +1345,7 @@ export class GeometryEngine {
     if (format === "brep") {
       // OpenCascade native B-rep (FreeCAD, Salome, CAD Exchanger, OCCT tools)
       const oc = R.getOC() as unknown as { BRepTools: { Write(s: unknown, f: string, p: unknown): boolean }; Message_ProgressRange: new () => unknown; FS: { readFile(f: string): Uint8Array; unlink(f: string): void } };
-      const shape = this.bodies.length === 1 ? this.bodies[0] : (R.makeCompound(this.bodies) as unknown as Shape);
+      const shape = this.bodies.length === 1 ? this.bodies[0] : (compoundOf(this.bodies) as unknown as Shape);
       const file = `/tmp/export_${Date.now()}.brep`;
       if (!oc.BRepTools.Write((shape as unknown as { wrapped: unknown }).wrapped, file, new oc.Message_ProgressRange())) throw new Error("BREP の書き出しに失敗しました");
       const data = oc.FS.readFile(file);
@@ -1356,7 +1357,7 @@ export class GeometryEngine {
       if (format === "iges") return new Blob([writeIges(shapesToIges(items), `${name}.igs`)], { type: "model/iges" });
       return exportStepXcaf(items.map((x) => ({ name: x.name, color: x.color, shapes: [x.shape] })), null, name);
     }
-    const shape = this.bodies.length === 1 ? this.bodies[0] : (R.makeCompound(this.bodies) as unknown as Shape);
+    const shape = this.bodies.length === 1 ? this.bodies[0] : (compoundOf(this.bodies) as unknown as Shape);
     const diag = modelDiag(this.bodies);
     return shape.blobSTL({ tolerance: Math.max(0.005, diag * 2e-4), angularTolerance: 0.1, binary: true });
   }
@@ -1424,7 +1425,7 @@ export class GeometryEngine {
 
   projection(views: { name: string; dir: Vec3; xAxis: Vec3 }[], shapes: Shape[] = this.bodies): ProjectionView[] {
     if (!shapes.length) return [];
-    const shape = shapes.length === 1 ? shapes[0] : (R.makeCompound(shapes) as unknown as Shape);
+    const shape = shapes.length === 1 ? shapes[0] : (compoundOf(shapes) as unknown as Shape);
     return views.map((v) => {
       const cam = new R.ProjectionCamera([0, 0, 0], v.dir, v.xAxis);
       const proj = R.drawProjection(shape as never, cam);
@@ -1675,9 +1676,13 @@ export function exportPlaced(shapes: { shape: Shape; name: string; color?: strin
   if (!shapes.length) throw new Error("エクスポートするボディがありません");
   if (format === "step") return R.exportSTEP(shapes.map((x) => ({ shape: x.shape, name: x.name })), { unit: "MM" } as never);
   if (format === "iges") return new Blob([writeIges(shapesToIges(shapes))], { type: "model/iges" });
-  const comp = R.makeCompound(shapes.map((x) => x.shape)) as unknown as Shape;
   const diag = modelDiag(shapes.map((x) => x.shape));
-  return comp.blobSTL({ tolerance: Math.max(0.005, diag * 2e-4), angularTolerance: 0.1, binary: true });
+  const comp = compoundOf(shapes.map((x) => x.shape)) as unknown as Shape;
+  try {
+    return comp.blobSTL({ tolerance: Math.max(0.005, diag * 2e-4), angularTolerance: 0.1, binary: true });
+  } finally {
+    comp.delete();
+  }
 }
 
 export function interferences(shapes: Shape[]): { a: number; b: number; volume: number }[] {

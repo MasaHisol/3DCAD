@@ -105,6 +105,20 @@ describe("geometry engine", () => {
     expect(eng2.massProps().volume).toBeCloseTo(Math.PI * (9 - 4) * 40, 1);
   }, 60000);
 
+  it("keeps the bodies usable after exporting several bodies (STL / BREP)", async () => {
+    const eng = new GeometryEngine();
+    await eng.rebuild([
+      { id: "a", type: "extrude", plane: XY, regions: [rect(10, 10)], op: "new", from: 0, to: 10, through: false, flip: false },
+      { id: "b", type: "extrude", plane: XY, regions: [rect(10, 10)], op: "new", from: 20, to: 30, through: false, flip: false },
+    ]);
+    expect(eng.bodies.length).toBe(2);
+    const v0 = eng.massProps().volume;
+    expect((await eng.exportFile("stl", "two").arrayBuffer()).byteLength).toBeGreaterThan(84);
+    expect((await eng.exportFile("brep", "two").arrayBuffer()).byteLength).toBeGreaterThan(0);
+    expect(eng.massProps().volume).toBeCloseTo(v0, 3);
+    expect((await eng.exportFile("stl", "two").arrayBuffer()).byteLength).toBeGreaterThan(84);
+  }, 60000);
+
   it("imports STL and moves bodies", async () => {
     const eng = new GeometryEngine();
     await eng.rebuild([{ id: "e", type: "extrude", plane: XY, regions: [rect(10, 10)], op: "new", from: 0, to: 10, through: false, flip: false }]);

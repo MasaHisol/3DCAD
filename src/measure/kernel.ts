@@ -10,6 +10,7 @@ import type { PickRef, ThreadInfo } from "../kernel/protocol";
 import { edgeInfo, faceInfo } from "../kernel/geometry";
 import { preciseProps } from "../kernel/exchange";
 import type { ClearancePair, DistanceResult, HoleInfo, MeasureOp, MeasureTarget, PropsResult, ThicknessResult } from "./types";
+import { compoundOf } from "../kernel/compound";
 
 type Shape = R.AnyShape;
 const oc = () => R.getOC();
@@ -58,7 +59,7 @@ function target(ctx: MeasureCtx, t: MeasureTarget): Shape {
   if (t.kind === "comp") {
     const list = (ctx.placed ?? []).filter((x) => x.index === t.comp).map((x) => x.shape);
     if (!list.length) throw new Error("コンポーネントが見つかりません");
-    return list.length === 1 ? list[0] : (R.makeCompound(list as never) as unknown as Shape);
+    return list.length === 1 ? list[0] : (compoundOf(list as never) as unknown as Shape);
   }
   return topo(ctx, t);
 }
@@ -288,7 +289,7 @@ function skin(s: Shape): Shape {
   const t = String((s as unknown as { constructor: { name: string } }).constructor.name);
   if (t === "Solid" || t === "Compound" || t === "CompSolid") {
     const fs = (s as R.Shape3D).faces;
-    if (fs.length) return R.makeCompound(fs as never) as unknown as Shape;
+    if (fs.length) return compoundOf(fs as never) as unknown as Shape;
   }
   return s;
 }
@@ -368,7 +369,7 @@ export function clearance(shapes: { shape: Shape; index: number }[], threshold: 
   // one compound per owner (component / body)
   const owners = new Map<number, Shape[]>();
   for (const s of shapes) owners.set(s.index, [...(owners.get(s.index) ?? []), s.shape]);
-  const list = [...owners.entries()].map(([index, ss]) => ({ index, shape: ss.length === 1 ? ss[0] : (R.makeCompound(ss as never) as unknown as Shape) }));
+  const list = [...owners.entries()].map(([index, ss]) => ({ index, shape: ss.length === 1 ? ss[0] : (compoundOf(ss as never) as unknown as Shape) }));
   const out: ClearancePair[] = [];
   for (let i = 0; i < list.length; i++)
     for (let j = i + 1; j < list.length; j++) {

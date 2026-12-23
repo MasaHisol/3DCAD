@@ -8,6 +8,7 @@ import { chainLoops, curveRange, evalCurve, evalSurface, expandKnots, interpolat
 import { escapeIgesName, unescapeName, type IgesBody, type IgesFace, type IgesModel } from "../io/iges";
 import { invRigid, matchSolids, readStepMeta, stepLeaves, type Mat4 } from "../io/stepmeta";
 import { extKernel, xdocLeaves, type ExtHealResult, type XDoc } from "./ext";
+import { compoundOf } from "./compound";
 
 type Shape = R.Shape3D;
 /** A replicad shape or a raw OCCT shape. */
@@ -596,7 +597,7 @@ export function exportStepXcaf(parts: { name: string; color?: string; shapes: Sh
   const tool = O.XCAFDoc_DocumentTool.ShapeTool(main);
   const ctool = O.XCAFDoc_DocumentTool.ColorTool(main);
   const surf = O.XCAFDoc_ColorType.XCAFDoc_ColorSurf;
-  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? ss[0].wrapped : R.makeCompound(ss).wrapped);
+  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? ss[0].wrapped : compoundOf(ss).wrapped);
   if (!comps) {
     for (const p of parts) {
       if (!p.shapes.length) continue;
@@ -637,7 +638,7 @@ export function exportStepTree(parts: { name: string; color?: string; shapes: Sh
   const main = doc.Main();
   const tool = O.XCAFDoc_DocumentTool.ShapeTool(main);
   const ctool = O.XCAFDoc_DocumentTool.ColorTool(main);
-  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? ss[0].wrapped : R.makeCompound(ss).wrapped);
+  const shapeOf = (ss: Shape[]) => (ss.length === 1 ? ss[0].wrapped : compoundOf(ss).wrapped);
   const labels = parts.map((p) => {
     if (!p.shapes.length) return null;
     const l = tool.AddShape(shapeOf(p.shapes), false, false);

@@ -6,6 +6,7 @@
 import * as R from "replicad";
 import type { BoolOp, EdgeRef, PlaneDef, Vec3 } from "../core/types";
 import type { RRegion } from "./protocol";
+import { compoundOf } from "./compound";
 
 type Shape = R.Shape3D;
 
@@ -80,7 +81,7 @@ function cast(s: unknown): Shape {
 
 function compound(shapes: Shape[]): Shape {
   if (!shapes.length) throw new Error("サーフェスを作成できませんでした");
-  return shapes.length === 1 ? shapes[0] : (R.makeCompound(shapes) as unknown as Shape);
+  return shapes.length === 1 ? shapes[0] : (compoundOf(shapes) as unknown as Shape);
 }
 
 function isEmpty(s: Shape | null | undefined): boolean {
