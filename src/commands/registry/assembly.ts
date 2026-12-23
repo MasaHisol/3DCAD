@@ -9,6 +9,7 @@ import { colorMenu, openViewsPanel, visibilityMenu } from "../../ui/asmViewUi";
 import { withViewer } from "./types";
 import { MARKUP_PANEL } from "./markup";
 import type { CommandDef, LayoutTab } from "./types";
+import { NESTED_ASM_COMMANDS } from "./nestedAsm";
 
 const ASM = ["assembly"] as const;
 
@@ -96,6 +97,7 @@ export const ASSEMBLY_COMMANDS: CommandDef[] = [
   withViewer(asm("asm-bom", "部品表", "iprops", "部品表 (BOM) を構成 / 数量で表示します。行を選ぶと 3D と連動して選択されます (検索・CSV 書き出し)。", (a) => a.openBom(), { keywords: ["bom"] })),
   asm("asm-step", "STEP 書き出し", "export", "アセンブリを STEP で書き出します (Inventor で開けます)。", (a) => void a.exportStep(), { keywords: ["export"] }),
   asm("asm-drawing", "図面ビュー", "drawing", "アセンブリの 2D 図面ビューを作成します。", (_a, app) => app.openDrawingEnv()),
+  ...NESTED_ASM_COMMANDS,
 ];
 
 export const ASSEMBLY_TAB: LayoutTab = {
@@ -104,6 +106,7 @@ export const ASSEMBLY_TAB: LayoutTab = {
   env: "assembly",
   panels: [
     { title: "コンポーネント", items: ["asm-place", "asm-create", "asm-pattern", "asm-library"] },
+    { title: "サブアセンブリ", items: ["asm-sub-create", "asm-sub-place", "asm-sub-edit", { stack: ["asm-sub-dissolve", "asm-sub-flex", "asm-incontext"] }, { stack: ["asm-sub-open", "asm-sub-save"] }] },
     { title: "位置", items: [{ stack: ["asm-move", "asm-rotate"] }] },
     { title: "関係", items: ["asm-constrain", { stack: ["asm-mate", "asm-insert", "asm-axis"] }] },
     { title: "モーション", items: ["asm-drive", "asm-analysis", "asm-explode"] },

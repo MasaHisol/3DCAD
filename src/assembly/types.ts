@@ -11,6 +11,8 @@ export interface AsmPart {
   /** Colour read from the STEP file. */
   color?: string;
   fileName?: string;
+  /** Part designed in the assembly context: its sketch follows geometry of another component. */
+  context?: import("./nested/inContext").InContextLink;
 }
 
 export interface AsmComponent {
@@ -78,6 +80,8 @@ export interface AssemblyDocument {
   markup?: import("../markup/types").MarkupFile;
   /** Saved display states (表示状態 / ビュー); absent in older files. */
   views?: import("./views").SavedView[];
+  /** Sub-assembly levels (nested assemblies, src/assembly/nested); absent in flat / older files. */
+  subassemblies?: import("./nested/nested").AsmSub[];
   /** Interference pairs to ignore (press fits…), as pairKey(a, b). */
   interferenceIgnore?: string[];
 }
