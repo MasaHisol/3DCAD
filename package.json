@@ -51,7 +51,7 @@
     "electron-builder": "^26.15.3",
     "katex": "^0.16.11",
     "manifold-3d": "3.5.5",
-    "opencascade.js": "^2.0.0-beta.b5ff984",
+    "opencascade.js": "^2.0.0-beta.5780049",
     "pdfjs-dist": "4.10.38",
     "playwright": "^1.63.0",
     "replicad": "^1.1.0",
