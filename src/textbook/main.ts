@@ -1,3 +1,4 @@
+import { mountMechSim } from "./mechsim";
 import "./textbook.css";
 import { CHAPTERS, PARTS, TEXT_GLOSSARY } from "./content";
 import type { TextChapter } from "./types";
@@ -264,8 +265,11 @@ ${terms.length ? `<h2>用語</h2><dl class="tb-gloss">${terms.map((g) => `<dt>${
 
 // --------------------------------------------------------------- route ---
 
+let disposeSim: (() => void) | null = null;
 function route() {
   const main = $(".tb-main");
+  disposeSim?.();
+  disposeSim = null;
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   document.body.classList.remove("nav-open");
   let cur = "";
@@ -277,6 +281,11 @@ function route() {
       cur = c.id;
       document.title = `${c.title} — 設計の座学テキスト`;
     } else main.innerHTML = home();
+  } else if (h.startsWith("sim")) {
+    const model = h.split("/")[1] ?? "fourbar";
+    disposeSim = mountMechSim(main, model);
+    cur = "";
+    document.title = `機構シミュレータ — 設計の座学テキスト`;
   } else if (h === "glossary") {
     main.innerHTML = glossary();
     cur = "glossary";

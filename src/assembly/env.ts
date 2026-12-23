@@ -68,6 +68,8 @@ export class AssemblyEnv {
   dof: DofReport | null = null;
   /** Exploded view factor (0 = assembled) and trail lines. */
   explode = 0;
+  /** Display offsets set by the assembly-steps animation (src/assembly/steps); overrides the explode view. */
+  stepOffsets: Map<string, Vec3> | null = null;
   trails = true;
   /** Motion study trace path (assembly mm), drawn as a polyline. */
   motionTrace: Vec3[] | null = null;
@@ -474,6 +476,7 @@ export class AssemblyEnv {
 
   /** Display offsets of the exploded view. */
   explodeMap(): Map<string, Vec3> {
+    if (this.stepOffsets) return this.stepOffsets;
     if (!this.explode) return new Map();
     const comps = this.doc.components.map((c) => ({ id: c.id, matrix: c.matrix, grounded: c.grounded, ...this.compBox(c) }));
     return explodeOffsets(comps, this.solverConstraints(), this.explode);

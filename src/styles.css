@@ -3368,3 +3368,13 @@ kbd {
 .v2d-table tr.v2d-removed td:nth-child(3) { color: #dc2626; }
 .v2d-table tr.v2d-added td:nth-child(3) { color: #16a34a; }
 .v2d-table tr.v2d-changed td:nth-child(3) { color: #d97706; }
+
+/* mechanism result graphs (src/assembly/mech/plot.ts) */
+.mech-plot{display:block;margin:4px 0}
+.mech-plot .pl-bg{fill:var(--panel,#fff);stroke:var(--border,#d0d7de)}
+.mech-plot .pl-grid{stroke:var(--border,#d0d7de);stroke-width:.5;stroke-dasharray:2 2}
+.mech-plot .pl-axis{stroke:var(--muted,#8b949e);stroke-width:.8}
+.mech-plot .pl-line{fill:none;stroke-width:1.6}
+.mech-plot .pl-tick{font-size:8px;fill:var(--muted,#57606a)}
+.mech-plot .pl-title{font-size:9px;font-weight:600;fill:var(--text,#24292f)}
+.motion-table{width:100%;font-family:monospace;font-size:11px}

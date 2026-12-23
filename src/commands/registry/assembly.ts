@@ -5,6 +5,7 @@ import { openLibrary } from "../../ui/lazyUi";
 import { toast } from "../../ui/dom";
 import { lazyCommand, loadLazyCommand } from "../features/shared";
 import { startDrive, startExplode } from "../../assembly/motionUi";
+import { stepsController } from "../../assembly/steps/ui";
 import { colorMenu, openViewsPanel, visibilityMenu } from "../../ui/asmViewUi";
 import { withViewer } from "./types";
 import { MARKUP_PANEL } from "./markup";
@@ -67,6 +68,7 @@ export const ASSEMBLY_COMMANDS: CommandDef[] = [
     ...view,
     active: (app) => app.asm.command?.id === "explode" || app.asm.explode > 0,
   })),
+  asm("asm-steps", "組立手順", "explode", "部品が順に入ってくる組立手順のアニメーションを作り、作業手順書 (HTML / PDF) と動画 (GIF / MP4 / WebM) を書き出します。", (_a, app) => stepsController(app).open(), { ...view, keywords: ["assembly steps", "animation", "video", "gif", "mp4", "work instruction"] }),
   withViewer(asm("asm-light", "軽量表示", "box", "選択していない (編集中でない) コンポーネントを境界ボックスで表示し、縮小時は小さい部品のエッジを省略します (大規模アセンブリ)。", (a) => a.setLight(!a.light), { ...view, active: (app) => app.asm.light })),
   asm("asm-simplify", "パターンの簡略表示", "rectPattern", "パターン インスタンス (サブアセンブリ相当) を境界ボックスで表示します。", (a) => a.setSimplifyPatterns(!a.simplifyPatterns), {
     ...view,
@@ -106,7 +108,7 @@ export const ASSEMBLY_TAB: LayoutTab = {
     { title: "コンポーネント", items: ["asm-place", "asm-create", "asm-pattern", "asm-library"] },
     { title: "位置", items: [{ stack: ["asm-move", "asm-rotate"] }] },
     { title: "関係", items: ["asm-constrain", { stack: ["asm-mate", "asm-insert", "asm-axis"] }] },
-    { title: "モーション", items: ["asm-drive", "asm-analysis", "asm-explode"] },
+    { title: "モーション", items: ["asm-drive", "asm-analysis", "asm-explode", "asm-steps"] },
     {
       title: "表示",
       items: ["asm-light", { stack: ["asm-simplify", "asm-isolate", "asm-showall"] }, { stack: ["asm-visibility", "asm-transparent", "asm-colorby"] }, "asm-views"],
