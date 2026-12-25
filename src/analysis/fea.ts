@@ -85,8 +85,12 @@ export interface FeaOptions {
   resolution?: number;
   /** Approximate number of solid elements: the element size follows the part volume, so thin members still get several elements across. */
   targetElements?: number;
-  /** "mg" (default): multigrid preconditioned CG, "jacobi": diagonal preconditioner. */
-  solver?: "mg" | "jacobi";
+  /**
+   * Default: sparse direct Cholesky for small models (≤ DIRECT_AUTO_DOFS free dofs), multigrid CG otherwise.
+   * "mg": always multigrid preconditioned CG, "jacobi": diagonal preconditioner,
+   * "direct": sparse direct Cholesky (falls back to multigrid CG when the factor would not fit).
+   */
+  solver?: "mg" | "jacobi" | "direct";
   /** "h11" (default, incompatible modes) or "h8" (plain trilinear). */
   element?: "h11" | "h8";
   /** Scale boundary cells by their solid fraction (default true). */
@@ -112,6 +116,8 @@ export interface FeaOptions {
    * lets closed faces slide tangentially. See contact.ts.
    */
   contact?: "bonded" | "contact" | "frictionless";
+  /** Assemble the stiffness into block CSR for the single-threaded product (default true). */
+  assembled?: boolean;
 }
 
 export interface FeaResult {
@@ -156,6 +162,8 @@ export interface FeaResult {
 
 import { kxPool, PAR_MIN_ELEMENTS } from "./par";
 import { Multigrid } from "./mg";
+import { assembleBcsr, bcsrBytes, bcsrMul, BCSR_MAX_BYTES, type Bcsr } from "./bcsr";
+import { blockToSym, cholesky, choleskyNnz, cholSolve } from "./sparseChol";
 import { solveContact, type ContactStats } from "./contact";
 
 // ------------------------------------------------------- voxelisation ---
@@ -551,6 +559,21 @@ export function buildGrid(mesh: FeaMesh, opt: FeaOptions) {
 }
 export type FeaGrid = ReturnType<typeof buildGrid>;
 
+/** Free dofs up to which the default solver factorises directly instead of multigrid CG. */
+export const DIRECT_AUTO_DOFS = 1500;
+/** Largest factor (non-zeros of L) a direct solve may allocate. */
+export const DIRECT_MAX_NNZ = 30e6;
+
+function directFactor(A: Bcsr, free: Uint8Array, opt: FeaOptions) {
+  let nFree = 0;
+  for (let i = 0; i < free.length; i++) nFree += free[i];
+  if (opt.solver !== "direct" && !(opt.solver === undefined && nFree <= DIRECT_AUTO_DOFS)) return null;
+  const { S, map } = blockToSym(A, free);
+  const { nnzL, perm } = choleskyNnz(S);
+  if (nnzL > DIRECT_MAX_NNZ) return null;
+  return { S, map, f: cholesky(S, perm) };
+}
+
 /** Stiffness operator (matrix-free) with its preconditioner and a PCG solver. */
 export function buildOperator(G: FeaGrid, mat: FeaMaterial, opt: FeaOptions, fixed: Uint8Array) {
   const { h, dims, nNodes, used, elems, phi, ne, conn } = G;
@@ -564,8 +587,13 @@ export function buildOperator(G: FeaGrid, mat: FeaMaterial, opt: FeaOptions, fix
   const ue = new Float64Array(24);
   // large models: split the products over the helper threads (see par.ts)
   const pool = kxPool();
-  const job = pool && ne >= PAR_MIN_ELEMENTS ? pool.job(conn, phi, KE, ne, N3) : null;
-  const parKx = job ? (x: Float64Array, y: Float64Array) => pool!.kx(job, x, y) : undefined;
+  // assembled block-CSR product (bcsr.ts), unless the matrix would be too large
+  // (multi-threaded: the shared copy replaces the local one, so the limit covers two copies while it is made)
+  const par = pool && ne >= PAR_MIN_ELEMENTS;
+  let A = opt.assembled !== false && bcsrBytes(nNodes) < BCSR_MAX_BYTES / (par ? 2 : 1) ? assembleBcsr(nNodes, conn, ne, () => KE, (e) => phi[e]) : null;
+  const job = par ? (A ? pool.jobBcsr(A) : pool.job(conn, phi, KE, ne, N3)) : null;
+  if (job?.rowPtr && opt.solver !== "direct") A = null;
+  const parKx = job ? (x: Float64Array, y: Float64Array) => pool!.kx(job, x, y) : A ? (x: Float64Array, y: Float64Array) => bcsrMul(A, x, y) : undefined;
   const Kx = (x: Float64Array, y: Float64Array, mask = true) => {
     if (parKx) {
       parKx(x, y);
@@ -590,13 +618,34 @@ export function buildOperator(G: FeaGrid, mat: FeaMaterial, opt: FeaOptions, fix
     }
     if (mask) for (let i = 0; i < N3; i++) if (!free[i]) y[i] = 0;
   };
-  const mg = opt.solver === "jacobi" ? null : new Multigrid({ dims, elems, KE, phi, fixed, used, fineApply: parKx });
+  // sparse direct factor (sparseChol.ts): forced by solver "direct", automatic for small models
+  const direct = A ? directFactor(A, free, opt) : null;
+  const mg = opt.solver === "jacobi" || direct ? null : new Multigrid({ dims, elems, KE, phi, fixed, used, fineApply: A && !job ? ((A32) => (x: Float64Array, y: Float64Array) => bcsrMul(A32, x, y))({ ...A, val: Float32Array.from(A.val) }) : parKx });
   const prec = (r: Float64Array, z: Float64Array) => {
-    if (mg) mg.precondition(r, z);
+    if (direct) {
+      // exact inverse (eigen solvers precondition with it)
+      const b = new Float64Array(direct.S.n);
+      for (let i = 0; i < N3; i++) if (direct.map[i] >= 0) b[direct.map[i]] = r[i];
+      const xs = cholSolve(direct.f, b);
+      for (let i = 0; i < N3; i++) z[i] = direct.map[i] >= 0 ? xs[direct.map[i]] : 0;
+    } else if (mg) mg.precondition(r, z);
     else for (let i = 0; i < N3; i++) z[i] = free[i] && diag[i] ? r[i] / diag[i] : 0;
   };
   /** Preconditioned CG. `x0` (optional) is a starting guess, e.g. the previous solution of a nearby system. */
   const solve = (F: Float64Array, progress?: (it: number, res: number) => void, tolOverride?: number, x0?: Float64Array) => {
+    if (direct) {
+      const b = new Float64Array(direct.S.n);
+      for (let i = 0; i < N3; i++) if (direct.map[i] >= 0) b[direct.map[i]] = F[i];
+      const xs = cholSolve(direct.f, b);
+      const u = new Float64Array(N3), q = new Float64Array(N3);
+      for (let i = 0; i < N3; i++) if (direct.map[i] >= 0) u[i] = xs[direct.map[i]];
+      Kx(u, q);
+      let rr = 0, bn = 0;
+      for (let i = 0; i < N3; i++) if (free[i]) (rr += (F[i] - q[i]) ** 2), (bn += F[i] * F[i]);
+      const res = Math.sqrt(rr / (bn || 1));
+      progress?.(1, res);
+      return { u, it: 1, res, converged: res < Math.max(tolOverride ?? opt.tol ?? 1e-8, 1e-8) };
+    }
     const u = new Float64Array(N3), r = new Float64Array(N3), z = new Float64Array(N3), p = new Float64Array(N3), q = new Float64Array(N3);
     let bn = 0;
     for (let i = 0; i < N3; i++) if (free[i]) bn += F[i] * F[i];
@@ -636,7 +685,7 @@ export function buildOperator(G: FeaGrid, mat: FeaMaterial, opt: FeaOptions, fix
 
     return { u, it, res, converged: res < (tolOverride ?? opt.tol ?? 1e-8) };
   };
-  return { el, KE, N3, free, diag, Kx, mg, prec, solve };
+  return { el, KE, N3, free, diag, Kx, mg, prec, solve, direct: !!direct };
 }
 export type FeaOperator = ReturnType<typeof buildOperator>;
 

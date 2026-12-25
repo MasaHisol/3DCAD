@@ -19,10 +19,10 @@ import type { AnalysisKind, FeaRequest } from "./worker";
 import { spawnKxHelpers } from "./par";
 import { jobs, workerTask, type JobHandle } from "../core/jobs";
 
-/** Rough solver memory (MB): ~3 kB per element (stiffness, multigrid levels, results). */
+/** Rough solver memory (MB): ~6 kB per element (assembled stiffness, multigrid levels, results). */
 export function feaMemoryMB(req: FeaRequest): number {
   const n = req.opt.targetElements ?? Math.pow(req.opt.resolution ?? 40, 3) / 4;
-  return Math.round(40 + (n * 3) / 1024);
+  return Math.round(40 + (n * 6) / 1024);
 }
 
 type Dir = "push" | "pull" | "+X" | "-X" | "+Y" | "-Y" | "+Z" | "-Z";
@@ -75,6 +75,7 @@ const KIND_SETS: Record<AnalysisKind, SetKey[]> = {
   topology: ["fixed", "load"],
   plastic: ["fixed", "load"],
   dynamic: ["fixed", "load"],
+  adaptive: ["fixed", "load"],
 };
 
 const eqText = (e: number) => (e < 1e-5 ? "< 0.001%" : `${(e * 100).toPrecision(2)}%`);
@@ -323,6 +324,7 @@ export class StressCommand implements Command {
     if (this.kind === "static" || this.kind === "thermalStress") {
       this.convBtn = h("button", { class: "btn", title: "要素数を 2.5 倍にして再解析し、結果の変化からメッシュの十分さを判定します", onClick: () => void this.convergenceCheck() }, "収束確認") as HTMLButtonElement;
       btns.append(this.convBtn);
+      btns.append(h("button", { class: "btn", "data-k": "adaptive", title: "板状の部品を平面応力で解析し、誤差の大きい所を自動で細分化して収束させます", onClick: () => void import("./adaptiveUi").then((m) => m.openAdaptive(() => this.request(this.target))) }, "適応メッシュ"));
     }
     mesh.appendChild(btns);
     const rs = p.section("結果");
