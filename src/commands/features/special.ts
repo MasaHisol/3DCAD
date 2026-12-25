@@ -8,6 +8,7 @@ import type { PropertyPanel } from "../../ui/panel";
 import { FeatureCommand, type Command } from "../command";
 import { facePicks, toggleFace } from "./shared";
 import { DraftAnalysisCommand } from "../../analysis/draftUi";
+import { DfmCommand } from "../../analysis/dfmUi";
 
 type Mode = DirectEditFeature["mode"];
 const MODES: { value: Mode; label: string; tip: string }[] = [
@@ -166,6 +167,7 @@ export const SPECIAL_COMMAND_INFO = {
   directEdit: { id: "directEdit", label: "ダイレクト編集", icon: "pushpull" },
   plastic: { id: "plastic", label: "樹脂フィーチャ", icon: "rib" },
   draftcheck: { id: "draftcheck", label: "勾配解析", icon: "draft" },
+  dfm: { id: "dfm", label: "加工しやすさ判定", icon: "printcheck" },
 };
 
 /** Feature commands of this module (registry hook in commands/features.ts). */
@@ -173,5 +175,6 @@ export function makeSpecialCommand(app: App, id: string, f: Feature | null): Com
   if (id === "directEdit") return new DirectEditCommand(app, f as DirectEditFeature | null);
   if (id === "plastic") return new PlasticCommand(app, f as PlasticFeature | null);
   if (id === "draftcheck") return new DraftAnalysisCommand(app);
+  if (id === "dfm") return new DfmCommand(app);
   return null;
 }
