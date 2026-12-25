@@ -617,7 +617,7 @@ export interface Material {
 export interface FamilyTable {
   /** Parameter names (table columns). */
   columns: string[];
-  rows: { name: string; values: string[] }[];
+  rows: { name: string; values: string[]; /** Configurations (stage 6): feature ids suppressed in this row. */ suppress?: string[]; /** iProperties of this row (パーツ番号 …). */ iprops?: Record<string, string> }[];
   /** Row applied last. */
   active: number;
 }

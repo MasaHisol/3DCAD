@@ -136,7 +136,7 @@ export function insertAssembly(doc: AssemblyDocument, child: AssemblyDocument, o
   const partIds = new Map<string, string>();
   for (const p of child.parts) {
     // the same part already in the assembly (same content): shared
-    const same = doc.parts.find((q) => q.kind === p.kind && q.name === p.name && JSON.stringify(q.doc?.features ?? q.step) === JSON.stringify(p.doc?.features ?? p.step));
+    const same = doc.parts.find((q) => q.kind === p.kind && q.name === p.name && JSON.stringify(q.doc?.features ?? q.step) === JSON.stringify(p.doc?.features ?? p.step) && JSON.stringify(q.doc?.params.map((x) => x.expr)) === JSON.stringify(p.doc?.params.map((x) => x.expr)));
     if (same) partIds.set(p.id, same.id);
     else {
       const id = uid("pt");

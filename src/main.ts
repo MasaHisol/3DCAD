@@ -38,6 +38,8 @@ try {
 // handy for debugging / automation
 (window as unknown as { cad: App }).cad = app;
 (window as unknown as { jobs: typeof jobs }).jobs = jobs;
+// stage 6 parametric / library services (lazy, for automation and the e2e tests)
+(window as unknown as { parametric: () => Promise<unknown> }).parametric = () => import("./param/api");
 // viewer-only mode: ?viewer=1 (the desktop app adds it when a STEP / STL … was double-clicked)
 if (viewerRequested(location.search)) app.viewer.enter();
 

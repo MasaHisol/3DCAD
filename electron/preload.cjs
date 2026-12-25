@@ -36,4 +36,11 @@ contextBridge.exposeInMainWorld("desktop", {
   dwgConverter() {
     return ipcRenderer.invoke("dwg-converter");
   },
+  /** U2 user library folder (<userData>/library): items as JSON text. */
+  library: {
+    list: () => ipcRenderer.invoke("ulib-list"),
+    write: (id, json) => ipcRenderer.invoke("ulib-write", { id, json }),
+    remove: (id) => ipcRenderer.invoke("ulib-remove", { id }),
+    folder: () => ipcRenderer.invoke("ulib-folder"),
+  },
 });
