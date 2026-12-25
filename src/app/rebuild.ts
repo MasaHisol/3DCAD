@@ -42,6 +42,19 @@ export function scheduleRegen(app: App, delay = 20) {
   app.regenTimer = window.setTimeout(() => app.regenNow(), delay);
 }
 
+/** Builds the part's B-rep on the first kernel request (viewer, cached open). */
+function deferBrep(app: App) {
+  let pending: Promise<void> | null = null;
+  app.kernel.beforeModelCall = () =>
+    (pending ??= (async () => {
+      app.kernel.beforeModelCall = null;
+      app.cachedPreview = false;
+      app.status("詳細形状を読み込み中…");
+      await regenNow(app);
+      app.status("準備完了");
+    })());
+}
+
 export async function regenNow(app: App) {
   if (app.env !== "part") return;
   const doc = app.store.doc;
@@ -54,6 +67,13 @@ export async function regenNow(app: App) {
     app.renderSketches();
     return;
   }
+  // viewer: a part opened from its cached display meshes stays as it is; the B-rep is
+  // built only when an operation first asks the kernel (measure, section, export…)
+  if (app.viewer.active && app.cachedPreview && app.store.generation === app.cachedPreviewGen) {
+    deferBrep(app);
+    return;
+  }
+  app.kernel.beforeModelCall = null;
   const seq = ++app.regenSeq;
   const gen = app.store.generation;
   const docJson = app.store.snapshot();

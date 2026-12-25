@@ -316,13 +316,19 @@ async function xdocProducts(doc: XDoc, heal: boolean): Promise<{ shapes: Shape[]
   return { shapes, reports };
 }
 
+/** Placed instance -> its product shape and placement (rigid, column-major). */
+export const INSTANCES = new WeakMap<Shape, { proto: Shape; matrix: Mat4 }>();
+
 /** Instances of an XCAF document placed in the main kernel, with names / colours / paths. */
 function xdocPlaced(doc: XDoc, products: Shape[][]): { shapes: Shape[]; meta: BodyMeta[] } {
   const shapes: Shape[] = [], meta: BodyMeta[] = [];
   for (const l of xdocLeaves(doc)) {
     const ss = products[l.node.shape!];
     ss.forEach((s, i) => {
-      shapes.push(transformByMatrix(s, l.matrix));
+      const placed = transformByMatrix(s, l.matrix);
+      // instances of one product share its triangulation (meshed once, see meshCached)
+      INSTANCES.set(placed, { proto: s, matrix: l.matrix });
+      shapes.push(placed);
       meta.push({ name: (ss.length > 1 ? `${l.node.name}_${i + 1}` : l.node.name) || undefined, color: l.node.color, path: l.path });
     });
   }

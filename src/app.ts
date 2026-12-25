@@ -83,6 +83,8 @@ export class App {
   pickBodies: BodyMesh[] = [];
   /** The display shows meshes cached in the opened file (format v2) until the first rebuild. */
   cachedPreview = false;
+  /** Document generation when the cached preview was shown (edits after it need a rebuild). */
+  cachedPreviewGen = -1;
   /** Content hash of the model the shown meshes were built from (v2 mesh cache). */
   meshKey = "";
   /** Named extra entries kept with the document file (markup/…): preserved across open / save. */
