@@ -25,6 +25,8 @@ const settle = async () => {
   await page.waitForTimeout(500);
 };
 const S = (u, v) => page.evaluate(([u, v]) => window.cad.sketchToScreen(u, v), [u, v]);
+// wait until the sketch editor is open and maps sketch coordinates to the screen
+const sketchReady = () => page.waitForFunction(() => window.cad.sketchToScreen(0, 0) !== null, null, { timeout: 60000 });
 const clickUV = async (u, v) => {
   const p = await S(u, v);
   await page.mouse.click(p.x, p.y);
@@ -39,7 +41,7 @@ try {
 
   // sketch -> rectangle with typed size -> extrude -> fillet
   await page.evaluate(() => window.cad.createSketch({ origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, "XY 平面"));
-  await page.waitForTimeout(700);
+  await sketchReady();
   await page.keyboard.press("r");
   await clickUV(0, 0);
   const p = await S(20, 10);
@@ -339,7 +341,7 @@ try {
   await page.locator(".modal-foot .btn", { hasText: "破棄して続行" }).click({ timeout: 2000 }).catch(() => {});
   await settle();
   await page.evaluate(() => window.cad.createSketch({ origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, "XY 平面"));
-  await page.waitForTimeout(700);
+  await sketchReady();
   await page.keyboard.press("r");
   await clickUV(0, 0);
   {
@@ -421,7 +423,7 @@ try {
   await page.locator(".modal-foot .btn", { hasText: "破棄して続行" }).click({ timeout: 2000 }).catch(() => {});
   await settle();
   await page.evaluate(() => window.cad.createSketch({ origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, "XY 平面"));
-  await page.waitForTimeout(700);
+  await sketchReady();
   await page.keyboard.press("r");
   await clickUV(0, 0);
   const q = await S(60, 40);

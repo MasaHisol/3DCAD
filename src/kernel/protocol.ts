@@ -17,6 +17,8 @@ export interface RRegion {
   holes: LoopSeg[][];
 }
 
+export type DirectEditMode = "deleteFace" | "deleteHole" | "deleteFillet" | "offsetFace" | "moveFace";
+
 export type RFeature =
   | {
       id: string;
@@ -83,6 +85,9 @@ export type RFeature =
       holes: SecLoop[];
       miter: boolean;
       rotate: number;
+      butt?: boolean;
+      cap?: number;
+      gusset?: number;
     }
   | {
       id: string;
@@ -98,6 +103,8 @@ export type RFeature =
     }
   | { id: string; type: "emboss"; plane: PlaneDef; text: string; pos: Vec2; size: number; depth: number; angle: number; op: "join" | "cut" }
   | { id: string; type: "weld"; edges: EdgeRef[]; size: number }
+  | { id: string; type: "directEdit"; mode: DirectEditMode; faces: FaceRef[]; distance: number; translate: Vec3; angle: number; axis: Vec3 }
+  | { id: string; type: "plastic"; kind: "boss" | "snap" | "lip" | "groove"; plane?: PlaneDef; pos: Vec2; faces: FaceRef[]; a: number; b: number; c: number; d: number; e: number; angle: number }
   | { id: string; type: "rib"; plane: PlaneDef; segs: [Vec2, Vec2][]; thickness: number; flip: boolean }
   | { id: string; type: "thicken"; faces: FaceRef[]; distance: number; flip: boolean; op: BoolOp }
   | { id: string; type: "thread"; face: FaceRef; thread: ThreadSpec; offset: number; flip: boolean }

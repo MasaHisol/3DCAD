@@ -108,7 +108,7 @@ export const ASSEMBLY_TAB: LayoutTab = {
   label: "組立",
   env: "assembly",
   panels: [
-    { title: "コンポーネント", items: ["asm-place", "asm-create", "asm-pattern", "asm-library", "asm-fasteners"] },
+    { title: "コンポーネント", items: ["asm-place", "asm-create", "asm-pattern", "asm-library", "asm-user-library", "asm-fasteners"] },
     { title: "サブアセンブリ", items: ["asm-sub-create", "asm-sub-place", "asm-sub-edit", { stack: ["asm-sub-dissolve", "asm-sub-flex", "asm-incontext"] }, { stack: ["asm-sub-open", "asm-sub-save"] }] },
     { title: "位置", items: [{ stack: ["asm-move", "asm-rotate"] }] },
     { title: "関係", items: ["asm-constrain", { stack: ["asm-mate", "asm-insert", "asm-axis"] }] },

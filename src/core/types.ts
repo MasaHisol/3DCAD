@@ -65,7 +65,16 @@ export interface SkArc {
   construction?: boolean;
   ref?: boolean;
 }
-export type SkEntity = SkPoint | SkLine | SkCircle | SkArc;
+/** Interpolating spline through its points (uniform Catmull-Rom = chain of cubic Béziers). */
+export interface SkSpline {
+  id: string;
+  type: "spline";
+  /** Through points (point entity ids), at least 2. */
+  pts: string[];
+  construction?: boolean;
+  ref?: boolean;
+}
+export type SkEntity = SkPoint | SkLine | SkCircle | SkArc | SkSpline;
 
 export type ConstraintType =
   | "coincident"
@@ -144,6 +153,26 @@ export interface SketchFeature extends FeatureBase {
   entities: SkEntity[];
   constraints: SkConstraint[];
   dimensions: SkDimension[];
+  visible?: boolean;
+  /** Sketch blocks: groups of entities moved / inserted as one rigid unit. */
+  blocks?: SketchBlock[];
+  /** DXF underlay: reference lines to trace (not sketch geometry, no profiles). */
+  underlay?: SketchUnderlay;
+}
+
+export interface SketchBlock {
+  id: string;
+  name: string;
+  /** Entity ids of the block (curves and points). */
+  entities: string[];
+  /** Block definition this instance was inserted from. */
+  source?: string;
+}
+
+export interface SketchUnderlay {
+  name: string;
+  /** Line segments [x1, y1, x2, y2] in sketch coordinates. */
+  segs: [number, number, number, number][];
   visible?: boolean;
 }
 
@@ -336,8 +365,51 @@ export interface FrameFeature extends FeatureBase {
   size: string;
   /** Miter the ends where two members meet. */
   miter: boolean;
+  /** Butt joints when not mitered (one member runs through, the other stops at its face). */
+  butt?: boolean;
+  /** End cap plate thickness on free ends (expression, "0" = none). */
+  endCap?: string;
+  /** Gusset leg length at corners (expression, "0" = none). */
+  gusset?: string;
   /** Rotate the section about the member axis (deg). */
   rotate: string;
+}
+
+/** Direct edit of faces (段階 6 ダイレクト編集), recorded so it rebuilds; also on imported bodies. */
+export interface DirectEditFeature extends FeatureBase {
+  type: "directEdit";
+  mode: "deleteFace" | "deleteHole" | "deleteFillet" | "offsetFace" | "moveFace";
+  faces: FaceRef[];
+  /** offsetFace: distance along the outward normal (expression). */
+  distance: string;
+  /** moveFace: translation (expressions, mm). */
+  dx: string;
+  dy: string;
+  dz: string;
+  /** moveFace: rotation (deg) about a world axis through the centre of the faces. */
+  angle: string;
+  axis: AxisRef;
+}
+
+/** Plastic part features (段階 6 樹脂部品): screw boss, snap hook, lip / groove. */
+export interface PlasticFeature extends FeatureBase {
+  type: "plastic";
+  kind: "boss" | "snap" | "lip" | "groove";
+  /** boss / snap: sketch giving the plane; the feature sits at (x, y). */
+  sketch: string;
+  x: string;
+  y: string;
+  /** lip / groove: planar rim (parting) face. */
+  faces: FaceRef[];
+  /** boss: outer Ø, hole Ø, height, hole depth / snap: length, thickness, width, hook depth / lip: width, height. */
+  a: string;
+  b: string;
+  c: string;
+  d: string;
+  /** snap: hook length (lead-in); unused otherwise. */
+  e: string;
+  /** snap: hook direction in the sketch plane (deg). */
+  angle: string;
 }
 
 /** Fillet weld bead along edges (Inventor 溶接ビード, 隅肉). */
@@ -559,7 +631,9 @@ export type Feature =
   | WorkAxisFeature
   | WorkPointFeature
   | EmbossFeature
-  | WeldFeature;
+  | WeldFeature
+  | DirectEditFeature
+  | PlasticFeature;
 
 export type FeatureType = Feature["type"];
 
@@ -572,7 +646,7 @@ export interface Material {
 export interface FamilyTable {
   /** Parameter names (table columns). */
   columns: string[];
-  rows: { name: string; values: string[] }[];
+  rows: { name: string; values: string[]; /** Configurations (stage 6): feature ids suppressed in this row. */ suppress?: string[]; /** iProperties of this row (パーツ番号 …). */ iprops?: Record<string, string> }[];
   /** Row applied last. */
   active: number;
 }
@@ -606,4 +680,6 @@ export interface PartDocument {
   markup?: import("../markup/types").MarkupFile;
   /** Saved display states (表示状態) of the bodies; absent in older files. */
   views?: import("./viewState").PartView[];
+  /** Topology-name re-attachments chosen by the user (broken name -> chosen name), reused automatically. */
+  refMemory?: Record<string, string>;
 }

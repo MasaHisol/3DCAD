@@ -7,7 +7,8 @@ import { threadByName } from "./threads";
 import { flangeSpecs, legLength, matchEdge, outerEdges, sheetStyle, type SheetEdge } from "../sheetmetal/sheet";
 import { ORIGIN_PLANES } from "./document";
 import { findRegions, pointInRegion, type Region } from "../sketch/profiles";
-import { solve, type SolveResult } from "../sketch/solver";
+import { solve, type SolveInput, type SolveResult } from "../sketch/solver";
+import { blockHold } from "../sketch/blocks";
 import { evalWith } from "./params";
 import { findSize, sectionShape } from "../library/steel";
 import { isSurfaceFeature, resolveSurfaceFeature } from "./surfaceResolve";
@@ -49,13 +50,20 @@ export function worldToPlane(p: PlaneDef, w: Vec3): Vec2 {
 
 /** Solve one sketch in place using the current parameter values. */
 export function solveSketch(sk: SketchFeature, values: Map<string, number>, hold?: Set<string>): SolveResult {
+  return solve(sketchSolveInput(sk, values, hold));
+}
+
+/** Solver input of a sketch: driving dimension values, held points (incl. rigid block points). */
+export function sketchSolveInput(sk: SketchFeature, values: Map<string, number>, hold?: Set<string>): SolveInput {
   const dimValues = new Map<string, number>();
   for (const d of sk.dimensions) {
     if (d.driven) continue;
     const v = values.get(d.param);
     if (v !== undefined) dimValues.set(d.id, v);
   }
-  return solve({ entities: sk.entities, constraints: sk.constraints, dimensions: sk.dimensions, dimValues, hold });
+  const bh = sk.blocks?.length ? blockHold(sk) : null;
+  const h = bh ? new Set([...(hold ?? []), ...bh]) : hold;
+  return { entities: sk.entities, constraints: sk.constraints, dimensions: sk.dimensions, dimValues, hold: h };
 }
 
 /** Points usable as hole centres: free-standing sketch points. */
@@ -65,6 +73,7 @@ export function holeCenterPoints(sk: SketchFeature): SkPoint[] {
     if (e.type === "line") used.add(e.p1), used.add(e.p2);
     if (e.type === "circle") used.add(e.c);
     if (e.type === "arc") used.add(e.c), used.add(e.p1), used.add(e.p2);
+    if (e.type === "spline") for (const p of e.pts) used.add(p);
   }
   return sk.entities.filter((e): e is SkPoint => e.type === "point" && !used.has(e.id) && !e.fixed && !e.ref && !e.construction);
 }
@@ -335,7 +344,21 @@ function resolveFeature(
       }
       if (!members.length) throw new Error("フレームのスケッチに線分がありません");
       const sec = sectionShape(f.section, size.d);
-      return { id: f.id, type: "frame", members, outer: sec.outer, holes: sec.holes, miter: f.miter, rotate: num(f, f.rotate, "回転") };
+      return { id: f.id, type: "frame", members, outer: sec.outer, holes: sec.holes, miter: f.miter, rotate: num(f, f.rotate, "回転"), butt: f.butt, cap: f.endCap ? num(f, f.endCap, "端板") : 0, gusset: f.gusset ? num(f, f.gusset, "ガセット") : 0 };
+    }
+    case "directEdit": {
+      if (!f.faces.length) throw new Error("面を選択してください");
+      const ax: Vec3 = f.axis === "X" ? [1, 0, 0] : f.axis === "Y" ? [0, 1, 0] : [0, 0, 1];
+      return { id: f.id, type: "directEdit", mode: f.mode, faces: f.faces, distance: num(f, f.distance, "距離"), translate: [num(f, f.dx, "X"), num(f, f.dy, "Y"), num(f, f.dz, "Z")], angle: num(f, f.angle, "角度"), axis: ax };
+    }
+    case "plastic": {
+      const v = { a: num(f, f.a, "寸法"), b: num(f, f.b, "寸法"), c: num(f, f.c, "寸法"), d: num(f, f.d, "寸法"), e: num(f, f.e, "寸法"), angle: num(f, f.angle, "角度") };
+      if (f.kind === "lip" || f.kind === "groove") {
+        if (!f.faces.length) throw new Error("合わせ面 (平面) を選択してください");
+        return { id: f.id, type: "plastic", kind: f.kind, pos: [0, 0], faces: f.faces, ...v };
+      }
+      const { sk } = sketchOf(f.sketch);
+      return { id: f.id, type: "plastic", kind: f.kind, plane: sk.plane, pos: [num(f, f.x, "X"), num(f, f.y, "Y")], faces: [], ...v };
     }
     case "weld": {
       if (!f.edges.length) throw new Error("溶接するエッジを選択してください");

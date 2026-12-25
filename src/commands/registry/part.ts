@@ -53,6 +53,8 @@ export const PART_COMMANDS: CommandDef[] = [
   feat("frame", "フレーム", "frame", "スケッチの線分に沿って規格鋼材 (角パイプ・H 形鋼・山形鋼 など) を配置し、部材表を作成します。"),
   feat("weld", "溶接", "weld", "選択したエッジに隅肉溶接ビードを作成します。"),
   feat("draft", "勾配", "draft", "成形品の抜き勾配: 固定面を基準に面を傾けます。"),
+  feat("directEdit", "ダイレクト編集", "pushpull", "面の削除・オフセット・移動、穴・フィレットの削除を履歴に記録して行います (読み込んだ STEP にも使用可)。", undefined, { keywords: ["direct edit", "defeature", "delete face"] }),
+  feat("plastic", "樹脂フィーチャ", "rib", "樹脂部品のボス・スナップフィット・リップ / 溝を代表寸法で作成します。", undefined, { keywords: ["boss", "snap", "lip"] }),
   feat("split", "分割", "split", "平面でボディを分割し、片側または両方を残します。"),
   feat("thicken", "厚み付け", "thicken", "平面に厚みをつけて板を追加 / 切り取りします。"),
   feat("workplane", "平面", "workplane", "既存の平面または面からオフセットした作業平面を作成します。", undefined, { keywords: ["plane"] }),
@@ -101,6 +103,7 @@ export const PART_COMMANDS: CommandDef[] = [
   look("stress", "応力解析", "stress", "固定面と荷重を指定して線形静解析を行い、ミーゼス応力・変位・安全率を色分け表示します。"),
   act("tolstack", "公差累積", "measure", "寸法の連鎖からすき間のワーストケース・統計的 (RSS)・モンテカルロのばらつきを計算します。", (app) => openToleranceStack(app.store.doc.name, app.values())),
   look("cam", "CAM", "cam", "スケッチのプロファイルからポケット・輪郭・穴あけの工具経路を作成し、G コードを書き出します (2.5 軸)。"),
+  look("draftcheck", "勾配解析", "draft", "型抜き方向に対する面の勾配角を色分けし、勾配不足・アンダーカットの面を表示します。", { keywords: ["draft analysis", "undercut"] }),
   look("printcheck", "3D プリント", "printcheck", "オーバーハング・薄肉・開いたエッジを色分けし、材料・造形時間の目安を表示します。"),
   withViewer(act("iprops", "iProperties", "iprops", "質量、体積、表面積、重心などの物理プロパティと概要情報。", (app) => openIProperties(app))),
 
@@ -128,6 +131,7 @@ export const PART_COMMANDS: CommandDef[] = [
   feat("pmi-note", "注記", "edit", "面・エッジに引出線付きのテキスト注記を付けます。"),
   withViewer(act("pmi-toggle", "表示切替", "eye", "3D 注記 (PMI) の表示 / 非表示を切り替えます。", (app) => togglePmi(app), { undo: "view", active: (app) => app.pmi.visible })),
   act("pmi-list", "一覧", "iprops", "すべての 3D 注記を一覧表示し、編集・削除・表示切替を行います。", (app) => openPmiList(app)),
+  act("rebuild-diagnose", "再構築エラーの診断", "warning", "再構築エラーの原因 (どのフィーチャのどの参照が、なぜ) と修復の候補を表示します。", (app) => void import("../../stability/ui").then((m) => m.openDiagnosis(app)), { undo: "document" }),
   act("pmi-csv", "PMI 一覧 CSV", "export", "3D 注記の一覧を CSV (Excel 対応) で書き出します。", (app) => exportPmiCsv(app)),
 ];
 
@@ -140,10 +144,10 @@ export const PART_TABS: LayoutTab[] = [
       { title: "スケッチ", items: ["sketch"] },
       { title: "作成", items: ["extrude", "revolve", { stack: ["box", "cylinder", "sphere"] }, { stack: ["loft", "sweep", "coil", "torus"] }] },
       { title: "修正", items: ["hole", "thread", "fillet", { stack: ["chamfer", "shell", "pushpull", "move"] }] },
-      { title: "形状編集", items: ["emboss", "rib", { stack: ["frame", "weld"] }, { stack: ["draft", "split", "thicken"] }] },
+      { title: "形状編集", items: ["emboss", "rib", { stack: ["frame", "weld", "plastic"] }, { stack: ["draft", "split", "thicken"] }, "directEdit"] },
       { title: "作業フィーチャ", items: ["workplane", { stack: ["workaxis", "workpoint"] }] },
       { title: "パターン", items: ["rectPattern", "circPattern", "mirror"] },
-      { title: "パラメータ", items: ["params"] },
+      { title: "パラメータ", items: ["params", "rebuild-diagnose"] },
     ],
   },
   {
@@ -178,7 +182,7 @@ export const PART_TABS_2: LayoutTab[] = [
     env: "part",
     panels: [
       { title: "測定", items: ["measure", "measure-hole", "measure-pcd", { stack: ["measure-thickness", "measure-clearance", "measure-notes"] }] },
-      { title: "解析", items: ["stress", "tolstack", "cam", "printcheck"] },
+      { title: "解析", items: ["stress", "tolstack", "cam", { stack: ["printcheck", "draftcheck"] }] },
       { title: "プロパティ", items: ["iprops"] },
       MARKUP_PANEL,
     ],
@@ -188,9 +192,9 @@ export const PART_TABS_2: LayoutTab[] = [
     label: "管理",
     env: "part",
     panels: [
-      { title: "パラメータ", items: ["params2", "revisions"] },
+      { title: "パラメータ", items: ["params2", "revisions", { stack: ["equations", "configs", "optimize"] }] },
       { title: "iLogic", items: ["rules", { stack: ["rules-run", "family"] }] },
-      { title: "コンテンツ", items: ["library"] },
+      { title: "コンテンツ", items: ["library", "user-library"] },
       { title: "読み込み/書き出し", items: ["import", "export-step", "export-more", "export-html"] },
       { title: "図面", items: ["drawing"] },
     ],

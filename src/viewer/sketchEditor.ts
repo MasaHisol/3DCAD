@@ -2,7 +2,12 @@ import * as THREE from "three";
 import { evaluate, formatNumber } from "../core/expr";
 import { DocumentStore, uid } from "../core/document";
 import { createsCycle, evaluateParams } from "../core/params";
-import { planeToWorld, solveSketch, worldToPlane } from "../core/resolve";
+import { planeToWorld, sketchSolveInput, solveSketch, worldToPlane } from "../core/resolve";
+import { analyzeSketch, type SketchAnalysis } from "../sketch/analysis";
+import { pointsOf } from "../sketch/blocks";
+import { entityPointIds } from "../sketch/entities";
+import { splinePolyline } from "../sketch/spline";
+import { underlaySnapPoints } from "../sketch/underlay";
 import type {
   ConstraintType,
   DimensionType,
@@ -30,6 +35,7 @@ export type SketchTool =
   | "polygon"
   | "slot"
   | "point"
+  | "spline"
   | "dimension"
   | "project"
   | "trim"
@@ -39,6 +45,8 @@ export interface SketchHost {
   status(msg: string): void;
   toast(msg: string, kind?: "info" | "warn" | "error"): void;
   dofChanged(dof: number, ok: boolean): void;
+  /** DOF analysis after every change (status colours, redundant / conflicting constraints). */
+  analysisChanged?(a: SketchAnalysis): void;
   toolChanged(tool: SketchTool): void;
   selectionChanged(): void;
   /** Model edges for "Project Geometry". */
@@ -69,6 +77,7 @@ const TOOL_PROMPTS: Record<string, string> = {
   polygon: "ポリゴンの中心をクリック",
   slot: "長円の最初の中心をクリック",
   point: "点 (穴の中心) の位置をクリック",
+  spline: "スプラインの通過点をクリック (Enter / ダブルクリックで確定、始点をクリックで閉じる)",
   dimension: "寸法を記入するジオメトリを選択 (線分・円・円弧・2 点・2 線分)",
   project: "スケッチに投影するモデルのエッジを選択",
   trim: "トリムする曲線の部分をクリック",
@@ -106,6 +115,10 @@ export class SketchEditor implements ToolHandler {
   cursor = "crosshair";
   dof = 0;
   solvedOk = true;
+  /** Last DOF analysis (per-entity status, constraint issues). */
+  analysis: SketchAnalysis | null = null;
+  /** Curvature comb on splines (scale: mm per 1/mm of curvature). */
+  comb = { show: false, scale: 200 };
 
   private renderer: SketchRenderer;
   private preview = new THREE.Group();
@@ -176,6 +189,8 @@ export class SketchEditor implements ToolHandler {
     this.dof = res.dof;
     this.solvedOk = res.ok;
     this.host.dofChanged(res.dof, res.ok);
+    this.analysis = analyzeSketch(sketchSolveInput(sk, this.values()));
+    this.host.analysisChanged?.(this.analysis);
     // drop stale selection
     const ids = new Set([...sk.entities.map((e) => e.id), ...sk.dimensions.map((d) => d.id), ...sk.constraints.map((c) => c.id)]);
     for (const s of [...this.selected]) if (!ids.has(s)) this.selected.delete(s);
@@ -188,6 +203,10 @@ export class SketchEditor implements ToolHandler {
     this.renderer.render(sk, {
       active: true,
       fullyConstrained: this.dof === 0 && this.solvedOk,
+      status: this.analysis?.status,
+      issues: new Set(this.analysis?.issues.map((i) => i.owner) ?? []),
+      underlay: sk.underlay?.visible === false ? undefined : sk.underlay?.segs,
+      comb: this.comb.show ? this.comb.scale : undefined,
       selected: this.selected,
       hover: this.hoverId,
       showConstraints: this.showConstraints,
@@ -265,6 +284,10 @@ export class SketchEditor implements ToolHandler {
       if (exclude.has(p.id)) continue;
       const d = Math.hypot(p.x - uv[0], p.y - uv[1]);
       if (d < bd) (bd = d), (best = { uv: [p.x, p.y], pointId: p.id, label: "一致" });
+    }
+    for (const [x, y] of underlaySnapPoints(sk.underlay)) {
+      const d = Math.hypot(x - uv[0], y - uv[1]);
+      if (d < bd) (bd = d), (best = { uv: [x, y], label: "下絵" });
     }
     if (best) return best;
     // midpoints of lines
@@ -378,14 +401,15 @@ export class SketchEditor implements ToolHandler {
       // start drag
       const sk = this.sk;
       const ent = sk.entities.find((x) => x.id === hit.id)!;
-      const pids = entityPoints(ent);
+      const blk = sk.blocks?.find((b) => b.entities.includes(ent.id));
+      const pids = blk ? [...pointsOf(sk, blk.entities)] : entityPoints(ent);
       const pts = pointMap(sk);
       const orig = new Map<string, Vec2>();
       for (const id of pids) {
         const p = pts.get(id);
         if (p && !p.fixed && !p.ref) orig.set(id, [p.x, p.y]);
       }
-      if (ent.type === "circle") orig.set(ent.id + ":r", [ent.r, 0]);
+      if (ent.type === "circle" && !blk) orig.set(ent.id + ":r", [ent.r, 0]);
       if (orig.size) this.drag = { ids: pids, start: uv, orig, snap: this.store.snapshot(), moved: false };
       this.redraw();
       return;
@@ -451,6 +475,7 @@ export class SketchEditor implements ToolHandler {
   }
 
   onDblClick(e: MouseEvent) {
+    if (this.tool === "spline") return void this.finishSpline();
     if (this.tool !== "select") return;
     const uv = this.uvOf(e);
     if (!uv) return;
@@ -533,8 +558,19 @@ export class SketchEditor implements ToolHandler {
     }
     const prev = this.clicks[this.clicks.length - 1]?.uv;
     const s = this.snap(uv, new Set(), prev ?? (this.lastPointId ? ptUV(this.sk, this.lastPointId) : undefined));
+    // the second click of a double click lands on the same spot: ignore it
+    if (t === "spline" && prev && Math.hypot(s.uv[0] - prev[0], s.uv[1] - prev[1]) < this.vp.pixelSize * 2) return;
     this.clicks.push(s);
     switch (t) {
+      case "spline": {
+        const first = this.clicks[0];
+        const closing = this.clicks.length > 3 && ((first.pointId && first.pointId === s.pointId) || Math.hypot(s.uv[0] - first.uv[0], s.uv[1] - first.uv[1]) < this.tol() * 0.5);
+        if (closing) {
+          this.clicks[this.clicks.length - 1] = first;
+          this.finishSpline();
+        } else this.host.status(`次の通過点をクリック (${this.clicks.length} 点。Enter / ダブルクリックで確定)`);
+        break;
+      }
       case "point":
         this.createPoint(s);
         this.clicks = [];
@@ -616,6 +652,21 @@ export class SketchEditor implements ToolHandler {
     if (s.mid) sk.constraints.push({ id: uid("c"), type: "midpoint", refs: [id, s.mid] });
     else if (s.curveId) sk.constraints.push({ id: uid("c"), type: "pointOnCurve", refs: [id, s.curveId] });
     return id;
+  }
+
+  /** Create the spline through the clicked points (closed when the last click is the first point). */
+  finishSpline() {
+    const clicks = this.clicks;
+    this.clicks = [];
+    this.clearPreview();
+    if (clicks.length < 2) return;
+    const closed = clicks.length > 3 && clicks[clicks.length - 1] === clicks[0];
+    this.commit("スプライン", (sk) => {
+      const ids = (closed ? clicks.slice(0, -1) : clicks).map((c) => this.pointFor(sk, c));
+      if (closed) ids.push(ids[0]);
+      sk.entities.push({ id: uid("sp"), type: "spline", pts: ids });
+    });
+    this.host.status(TOOL_PROMPTS.spline);
   }
 
   private createPoint(s: Snap) {
@@ -792,7 +843,7 @@ export class SketchEditor implements ToolHandler {
     this.clearPreview();
     const sk = this.sk;
     const t = this.tool;
-    const drawing = ["line", "circle", "arc", "rect", "polygon", "slot", "point"].includes(t);
+    const drawing = ["line", "circle", "arc", "rect", "polygon", "slot", "point", "spline"].includes(t);
     if (!drawing && !this.pendingDim) return;
     const from = this.lastPointId ? ptUV(sk, this.lastPointId) : this.clicks[this.clicks.length - 1]?.uv;
     const s = drawing ? this.snap(uv, new Set(), from) : { uv };
@@ -825,6 +876,7 @@ export class SketchEditor implements ToolHandler {
         if (cc) lines.push(arcPts(cc, this.clicks[0].uv, this.clicks[1].uv, p));
       }
     }
+    if (t === "spline" && this.clicks.length) lines.push(splinePolyline([...this.clicks.map((c) => c.uv), p], 16));
     if (t === "rect" && this.clicks.length === 1) {
       const a = this.clicks[0].uv;
       lines.push([a, [p[0], a[1]], p, [a[0], p[1]], a]);
@@ -905,6 +957,11 @@ export class SketchEditor implements ToolHandler {
 
   /** Typing while a drawing tool is active goes to the HUD input. */
   captureKey(e: KeyboardEvent): boolean {
+    if (this.tool === "spline" && e.key === "Enter" && this.clicks.length >= 2) {
+      e.preventDefault();
+      this.finishSpline();
+      return true;
+    }
     if (this.hud.style.display === "none") return false;
     if (/^[0-9.\-+*/()a-zA-Z_ ]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
       if (document.activeElement !== this.hudInput) {
@@ -1391,12 +1448,7 @@ export class SketchEditor implements ToolHandler {
 
 // ------------------------------------------------------------- utilities ---
 
-function entityPoints(e: SkEntity): string[] {
-  if (e.type === "point") return [e.id];
-  if (e.type === "line") return [e.p1, e.p2];
-  if (e.type === "circle") return [e.c];
-  return [e.c, e.p1, e.p2];
-}
+const entityPoints = entityPointIds;
 
 function ptUV(sk: SketchFeature, id: string): Vec2 | undefined {
   const p = sk.entities.find((e) => e.id === id) as SkPoint | undefined;
