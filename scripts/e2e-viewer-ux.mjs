@@ -136,6 +136,11 @@ try {
     .then(() => true, () => false);
   check("image copy runs (clipboard or download)", copied);
 
+  // runner speed: orbit the small model that is open now. A slow shared runner (software
+  // WebGL) is slow here too, so the mid-assembly tolerance is scaled by this factor;
+  // on a machine as fast as the one that recorded the baseline the factor is 1.
+  const ref = await measureFrames(page, () => orbitDrag(page, 60));
+  const speed = Math.min(4, Math.max(1, ref.p95 / 16.7));
   // ------------------------------------------------------------ mid assembly: search + smoothness ---
   await makeAssembly(page, "mid", 30, 120);
   const mid = await openTimed(page, "mid", 150);
@@ -151,14 +156,14 @@ try {
   await page.waitForTimeout(800);
   // shared CI runners stall now and then: measure up to 3 times and keep the best run
   let orbit = await measureFrames(page, () => orbitDrag(page, 60));
-  for (let i = 0; i < 2 && (orbit.p95 > baseline.midOrbit.p95 * 1.5 + 20 || orbit.maxLongTaskMs > 200); i++) {
+  for (let i = 0; i < 2 && (orbit.p95 > baseline.midOrbit.p95 * 1.5 * speed + 20 || orbit.maxLongTaskMs > 200); i++) {
     await page.waitForTimeout(500);
     const again = await measureFrames(page, () => orbitDrag(page, 60));
     if (again.p95 < orbit.p95) orbit = again;
   }
   check("no long task > 200 ms while orbiting the mid sample", orbit.maxLongTaskMs <= 200, JSON.stringify(orbit));
-  const tol = baseline.midOrbit.p95 * 1.5 + 20;
-  check(`orbit frame-time p95 within tolerance of the baseline (≤ ${tol.toFixed(1)} ms)`, orbit.p95 <= tol, `p95 ${orbit.p95} ms, baseline ${baseline.midOrbit.p95} ms`);
+  const tol = baseline.midOrbit.p95 * 1.5 * speed + 20;
+  check(`orbit frame-time p95 within tolerance of the baseline (≤ ${tol.toFixed(1)} ms)`, orbit.p95 <= tol, `p95 ${orbit.p95} ms, baseline ${baseline.midOrbit.p95} ms, runner factor ${speed.toFixed(2)} (small-model p95 ${ref.p95} ms)`);
   check("interaction LOD restores full quality after moving", await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 400));
     return window.cad.vp.edgeMaterial.visible && window.cad.vp.renderer.getPixelRatio() === Math.min(devicePixelRatio, 2);
