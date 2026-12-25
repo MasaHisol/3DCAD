@@ -94,12 +94,14 @@ export async function regenNow(app: App) {
   app.lastRebuildStats = res.stats ?? null;
   // broken topology references: tell the user once, repair from the feature's menu
   app.brokenRefs = res.brokenRefs ?? {};
+  if (Object.keys(app.brokenRefs).length || Object.keys(app.featureErrors).length || app.store.doc.refMemory || document.getElementById("rb-diag-panel"))
+    void import("../stability/ui").then((m) => m.afterRebuild(app));
   for (const [id, list] of Object.entries(app.brokenRefs)) {
     const key = id + list.map((b) => b.name ?? b.message).join();
     if (app.shownBroken.has(key) || app.command?.id === "repairRef") continue;
     app.shownBroken.add(key);
     const f = app.store.feature(id);
-    toast(`${f?.name ?? id}: ${list[0].message} (右クリック →「参照を修復」)`, "warn", 10000);
+    toast(`${f?.name ?? id}: ${list[0].message} (右クリック →「参照を修復」、または「再構築エラーの診断」)`, "warn", 10000);
   }
   // keep topology references tracking the edited geometry
   const upd = res.updatedRefs;

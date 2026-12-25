@@ -107,7 +107,7 @@ export function loadMarkup(raw: unknown): MarkupItem[] {
  * measurement notes). Updates the stored reference and point; flags lost anchors `broken`.
  * Returns true when anything changed.
  */
-export function resolveAnchors(items: MarkupItem[], bodies: BodyMesh[]): boolean {
+export function resolveAnchors(items: MarkupItem[], bodies: BodyMesh[], memory?: Record<string, string>): boolean {
   if (!bodies.length) return false;
   const box = bodiesBox(bodies);
   const diag = box ? Math.max(1, vec.dist(box[0], box[1])) : 100;
@@ -116,7 +116,10 @@ export function resolveAnchors(items: MarkupItem[], bodies: BodyMesh[]): boolean
     const a = it.anchor;
     if (a.type !== "ref") continue;
     const before = JSON.stringify([a, it.broken]);
-    const r = resolveRef(bodies, a.ref, diag);
+    let r = resolveRef(bodies, a.ref, diag);
+    // a face the user re-attached elsewhere (再構築エラーの診断): follow the remembered name
+    const alias = a.ref.ref.name ? memory?.[a.ref.ref.name] : undefined;
+    if (!r && alias) r = resolveRef(bodies, { ...a.ref, ref: { ...a.ref.ref, name: alias } } as typeof a.ref, diag);
     if (!r) it.broken = true;
     else {
       a.ref = r.updated;

@@ -131,6 +131,7 @@ export const PART_COMMANDS: CommandDef[] = [
   feat("pmi-note", "注記", "edit", "面・エッジに引出線付きのテキスト注記を付けます。"),
   withViewer(act("pmi-toggle", "表示切替", "eye", "3D 注記 (PMI) の表示 / 非表示を切り替えます。", (app) => togglePmi(app), { undo: "view", active: (app) => app.pmi.visible })),
   act("pmi-list", "一覧", "iprops", "すべての 3D 注記を一覧表示し、編集・削除・表示切替を行います。", (app) => openPmiList(app)),
+  act("rebuild-diagnose", "再構築エラーの診断", "warning", "再構築エラーの原因 (どのフィーチャのどの参照が、なぜ) と修復の候補を表示します。", (app) => void import("../../stability/ui").then((m) => m.openDiagnosis(app)), { undo: "document" }),
   act("pmi-csv", "PMI 一覧 CSV", "export", "3D 注記の一覧を CSV (Excel 対応) で書き出します。", (app) => exportPmiCsv(app)),
 ];
 
@@ -146,7 +147,7 @@ export const PART_TABS: LayoutTab[] = [
       { title: "形状編集", items: ["emboss", "rib", { stack: ["frame", "weld", "plastic"] }, { stack: ["draft", "split", "thicken"] }, "directEdit"] },
       { title: "作業フィーチャ", items: ["workplane", { stack: ["workaxis", "workpoint"] }] },
       { title: "パターン", items: ["rectPattern", "circPattern", "mirror"] },
-      { title: "パラメータ", items: ["params"] },
+      { title: "パラメータ", items: ["params", "rebuild-diagnose"] },
     ],
   },
   {

@@ -7,6 +7,7 @@ import { VIEWER_UX_PAGES } from "./viewerUxPages";
 import { DRAWING2D_PAGES } from "./drawing2dPages";
 import { NESTED_ASM_PAGES } from "./nestedAsmPages";
 import { PARAMETRIC_PAGES } from "./parametricPages";
+import { SKETCH_SOLVER_PAGES, STABILITY_PAGES } from "./stage6ModelPages";
 
 export interface HelpPage {
   /** リボンのコマンド id (data-cmd) またはファイル操作などの id (help:...)。 */
@@ -424,5 +425,7 @@ for (const pg of VIEWER_UX_PAGES) pages.push({ ...pg, cat: "閲覧モード" });
 for (const pg of DRAWING2D_PAGES) pages.push({ ...pg, cat: "図面" });
 for (const pg of NESTED_ASM_PAGES) pages.push({ ...pg, cat: "組立" });
 for (const pg of PARAMETRIC_PAGES) pages.push({ ...pg, cat: pg.id === "asm-user-library" ? "組立" : "管理" });
+for (const pg of SKETCH_SOLVER_PAGES) pages.push({ ...pg, cat: "スケッチ" });
+for (const pg of STABILITY_PAGES) pages.push({ ...pg, cat: "3D モデル" });
 
 export const HELP_PAGES: HelpPage[] = pages;

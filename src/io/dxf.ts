@@ -11,6 +11,7 @@
 // SPLINE, ELLIPSE and INSERT (blocks), in UTF-8 or Shift_JIS.
 
 import type { SkEntity, SketchFeature } from "../core/types";
+import { splineBeziers } from "../sketch/spline";
 
 // --------------------------------------------------------------- encoding ---
 
@@ -360,6 +361,16 @@ export class DxfWriter {
   arc(x: number, y: number, r: number, a0: number, a1: number, layer = "0") {
     this.add(0, "ARC", 8, layer, 10, x, 20, y, 30, 0, 40, r, 50, a0, 51, a1);
   }
+  /** Cubic B-spline from a chain of Béziers (control points P0 C C P1 C C P2 …; knots of multiplicity 3). */
+  spline(ctrl: [number, number][], layer = "0") {
+    const n = (ctrl.length - 1) / 3;
+    const knots = [0, 0, 0, 0];
+    for (let k = 1; k < n; k++) knots.push(k, k, k);
+    knots.push(n, n, n, n);
+    this.add(0, "SPLINE", 8, layer, 100, "AcDbSpline", 70, "8", 71, "3", 72, String(knots.length), 73, String(ctrl.length), 74, "0");
+    for (const k of knots) this.add(40, k);
+    for (const [x, y] of ctrl) this.add(10, x, 20, y, 30, 0);
+  }
   /** 2D polyline (R12 POLYLINE / VERTEX / SEQEND). */
   polyline(pts: [number, number][], closed = false, layer = "0") {
     this.add(0, "POLYLINE", 8, layer, 66, 1, 10, 0, 20, 0, 30, 0, 70, closed ? 1 : 0);
@@ -402,6 +413,11 @@ export function sketchToDxf(sk: SketchFeature): string {
       const c = pts.get(e.c)!, a = pts.get(e.p1)!, b = pts.get(e.p2)!;
       const r = Math.hypot(a.x - c.x, a.y - c.y);
       w.arc(c.x, c.y, r, (Math.atan2(a.y - c.y, a.x - c.x) * 180) / Math.PI, (Math.atan2(b.y - c.y, b.x - c.x) * 180) / Math.PI, lay);
+    } else if (e.type === "spline") {
+      const P = e.pts.map((id) => pts.get(id)).filter((p): p is NonNullable<typeof p> => !!p).map((p) => [p.x, p.y] as [number, number]);
+      const closed = e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1];
+      const bs = splineBeziers(P, closed);
+      if (bs.length) w.spline([bs[0][0], ...bs.flatMap((b) => [b[1], b[2], b[3]])], lay);
     }
   }
   return w.toString();

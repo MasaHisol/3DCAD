@@ -3,6 +3,7 @@ import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { formatNumber } from "../core/expr";
 import type { SketchFeature, SkDimension, SkEntity, SkPoint, Vec2 } from "../core/types";
 import { measureDimension } from "../sketch/solver";
+import { curvatureComb, splinePolyline } from "../sketch/spline";
 import type { Region } from "../sketch/profiles";
 import { planeMatrix } from "./viewport";
 
@@ -18,6 +19,14 @@ export interface SketchStyle {
   onDimDblClick?: (d: SkDimension, el: HTMLElement) => void;
   onDimPointerDown?: (d: SkDimension, e: PointerEvent) => void;
   onConstraintClick?: (id: string, e: MouseEvent) => void;
+  /** Constraint status per entity (full / under / over) from the DOF analysis. */
+  status?: Map<string, "full" | "under" | "over">;
+  /** Redundant / conflicting constraint and dimension ids (drawn in red). */
+  issues?: Set<string>;
+  /** DXF underlay segments (sketch coordinates), drawn as faint reference lines. */
+  underlay?: [number, number, number, number][];
+  /** Curvature comb on splines: scale in mm per 1/mm of curvature (absent = hidden). */
+  comb?: number;
 }
 
 const C = {
@@ -29,7 +38,18 @@ const C = {
   hover: new THREE.Color("#f43f5e"),
   inactive: new THREE.Color("#4b5563"),
   dim: new THREE.Color("#0f5132"),
+  over: new THREE.Color("#dc2626"),
+  underlay: new THREE.Color("#9aa5b4"),
+  comb: new THREE.Color("#c026d3"),
 };
+
+/** Colour of an entity from its constraint status (falls back to the whole-sketch state). */
+function statusColor(style: SketchStyle, id: string): THREE.Color {
+  const st = style.status?.get(id);
+  if (st === "over") return C.over;
+  if (st) return st === "full" ? C.curveDone : C.curve;
+  return style.fullyConstrained ? C.curveDone : C.curve;
+}
 
 const GLYPH: Record<string, string> = {
   horizontal: "H",
@@ -69,6 +89,12 @@ export function entityPolyline(e: SkEntity, pts: Map<string, SkPoint>): Vec2[] {
     }
     return out;
   }
+  if (e.type === "spline")
+    return splinePolyline(
+      e.pts.map((id) => pts.get(id)).filter((p): p is SkPoint => !!p).map((p) => [p.x, p.y] as Vec2),
+      24,
+      e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1],
+    );
   if (e.type === "arc") {
     const c = pts.get(e.c)!, a = pts.get(e.p1)!, b = pts.get(e.p2)!;
     const r = Math.hypot(a.x - c.x, a.y - c.y);
@@ -139,11 +165,19 @@ export class SketchRenderer {
       });
     }
 
+    if (style.underlay?.length) {
+      const segs = style.underlay.flatMap(([x1, y1, x2, y2]) => [new THREE.Vector3(x1, y1, 0), new THREE.Vector3(x2, y2, 0)]);
+      const ul = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), new THREE.LineBasicMaterial({ color: C.underlay, transparent: true, opacity: 0.7, depthTest }));
+      ul.name = "sketch-underlay";
+      ul.renderOrder = 4;
+      g.add(ul);
+    }
+
     for (const e of sk.entities) {
       if (e.type === "point") continue;
       const poly = entityPolyline(e, pts);
       const geo = new THREE.BufferGeometry().setFromPoints(poly.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-      let color = style.active ? (style.fullyConstrained ? C.curveDone : C.curve) : C.inactive;
+      let color = style.active ? statusColor(style, e.id) : C.inactive;
       if (e.ref) color = C.ref;
       else if (e.construction) color = C.construction;
       if (style.selected.has(e.id)) color = C.select;
@@ -158,6 +192,21 @@ export class SketchRenderer {
       g.add(line);
     }
 
+    if (style.comb !== undefined) {
+      for (const e of sk.entities) {
+        if (e.type !== "spline") continue;
+        const P = e.pts.map((id) => pts.get(id)).filter((p): p is SkPoint => !!p).map((p) => [p.x, p.y] as Vec2);
+        const closed = e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1];
+        const comb = curvatureComb(P, style.comb, 12, closed);
+        const teeth = comb.teeth.flatMap(([a, b]) => [new THREE.Vector3(a[0], a[1], 0), new THREE.Vector3(b[0], b[1], 0)]);
+        const tl = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(teeth), new THREE.LineBasicMaterial({ color: C.comb, depthTest: false }));
+        const env = new THREE.Line(new THREE.BufferGeometry().setFromPoints(comb.envelope.map(([x, y]) => new THREE.Vector3(x, y, 0))), new THREE.LineBasicMaterial({ color: C.comb, depthTest: false }));
+        tl.name = env.name = "curvature-comb";
+        tl.renderOrder = env.renderOrder = 5;
+        g.add(tl, env);
+      }
+    }
+
     if (style.active) {
       // points: endpoints / centres / standalone points
       const ptsList = sk.entities.filter((e): e is SkPoint => e.type === "point");
@@ -165,7 +214,7 @@ export class SketchRenderer {
       const cols: number[] = [];
       for (const p of ptsList) {
         pos.push(p.x, p.y, 0);
-        let c = p.fixed || p.ref ? C.ref : style.fullyConstrained ? C.curveDone : C.curve;
+        let c = p.fixed || p.ref ? C.ref : statusColor(style, p.id);
         if (style.selected.has(p.id)) c = C.select;
         if (style.hover === p.id) c = C.hover;
         cols.push(c.r, c.g, c.b);
@@ -192,13 +241,13 @@ export class SketchRenderer {
     if (geo) segs.push(...geo);
     if (segs.length) {
       const bg = new THREE.BufferGeometry().setFromPoints(segs.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-      const col = style.selected.has(d.id) ? C.select : d.driven ? C.construction : C.dim;
+      const col = style.selected.has(d.id) ? C.select : style.issues?.has(d.id) ? C.over : d.driven ? C.construction : C.dim;
       const ls = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: col, depthTest: false }));
       ls.renderOrder = 7;
       g.add(ls);
     }
     const el = document.createElement("div");
-    el.className = "dim-label" + (d.driven ? " driven" : "") + (style.selected.has(d.id) ? " selected" : "");
+    el.className = "dim-label" + (d.driven ? " driven" : "") + (style.selected.has(d.id) ? " selected" : "") + (style.issues?.has(d.id) ? " issue" : "");
     el.textContent = style.dimText(d, value);
     el.title = d.driven ? "従属寸法 (参照)" : "ダブルクリックで編集";
     el.addEventListener("dblclick", (e) => {
@@ -233,6 +282,9 @@ export class SketchRenderer {
       } else if (e.type === "circle") {
         const c0 = pts.get(e.c)!;
         p = [c0.x + e.r * 0.7071, c0.y + e.r * 0.7071];
+      } else if (e.type === "spline") {
+        const q = pts.get(e.pts[Math.floor(e.pts.length / 2)])!;
+        p = [q.x, q.y];
       } else {
         const c0 = pts.get(e.c)!;
         p = [c0.x, c0.y];
@@ -240,8 +292,9 @@ export class SketchRenderer {
       const k = count.get(anchorId) ?? 0;
       count.set(anchorId, k + 1);
       const el = document.createElement("div");
-      el.className = "cons-glyph" + (style.selected.has(c.id) ? " selected" : "");
+      el.className = "cons-glyph" + (style.selected.has(c.id) ? " selected" : "") + (style.issues?.has(c.id) ? " issue" : "");
       el.textContent = glyph;
+      el.dataset.cid = c.id;
       el.title = c.type;
       el.addEventListener("pointerdown", (ev) => {
         ev.stopPropagation();

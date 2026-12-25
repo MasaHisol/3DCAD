@@ -65,7 +65,16 @@ export interface SkArc {
   construction?: boolean;
   ref?: boolean;
 }
-export type SkEntity = SkPoint | SkLine | SkCircle | SkArc;
+/** Interpolating spline through its points (uniform Catmull-Rom = chain of cubic Béziers). */
+export interface SkSpline {
+  id: string;
+  type: "spline";
+  /** Through points (point entity ids), at least 2. */
+  pts: string[];
+  construction?: boolean;
+  ref?: boolean;
+}
+export type SkEntity = SkPoint | SkLine | SkCircle | SkArc | SkSpline;
 
 export type ConstraintType =
   | "coincident"
@@ -144,6 +153,26 @@ export interface SketchFeature extends FeatureBase {
   entities: SkEntity[];
   constraints: SkConstraint[];
   dimensions: SkDimension[];
+  visible?: boolean;
+  /** Sketch blocks: groups of entities moved / inserted as one rigid unit. */
+  blocks?: SketchBlock[];
+  /** DXF underlay: reference lines to trace (not sketch geometry, no profiles). */
+  underlay?: SketchUnderlay;
+}
+
+export interface SketchBlock {
+  id: string;
+  name: string;
+  /** Entity ids of the block (curves and points). */
+  entities: string[];
+  /** Block definition this instance was inserted from. */
+  source?: string;
+}
+
+export interface SketchUnderlay {
+  name: string;
+  /** Line segments [x1, y1, x2, y2] in sketch coordinates. */
+  segs: [number, number, number, number][];
   visible?: boolean;
 }
 
@@ -651,4 +680,6 @@ export interface PartDocument {
   markup?: import("../markup/types").MarkupFile;
   /** Saved display states (表示状態) of the bodies; absent in older files. */
   views?: import("./viewState").PartView[];
+  /** Topology-name re-attachments chosen by the user (broken name -> chosen name), reused automatically. */
+  refMemory?: Record<string, string>;
 }
