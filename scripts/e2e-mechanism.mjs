@@ -52,6 +52,12 @@ try {
   check("gear train: reduction ratio 6", (await page.textContent('[data-k="sim-sum"]')).includes("減速比 6.000"));
   const csv = await grab(() => page.click('[data-k="sim-csv"]'));
   check("simulator CSV", csv.bytes.toString("utf8").includes("各軸の回転角_出力_deg"), csv.name);
+  // a hash that is not a model (incl. an Object.prototype key or markup) falls back to the four-bar
+  for (const bad of ["constructor", "%22%3E%3Cimg%20src%3Dx%3E"]) {
+    await page.evaluate((h) => (location.hash = `#/sim/${h}`), bad);
+    await page.waitForSelector('.sim[data-sim="fourbar"]', { timeout: 10000 }).catch(() => {});
+    check(`unknown simulator model "${decodeURIComponent(bad)}" falls back safely`, (await page.locator('.sim[data-sim="fourbar"]').count()) === 1 && (await page.locator(".sim img").count()) === 0);
+  }
 
   // ------------------------------------------------------------ assembly steps
   await page.goto(url);

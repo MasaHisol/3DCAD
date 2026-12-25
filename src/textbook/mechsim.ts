@@ -244,17 +244,19 @@ const SIM_CSS = `.sim{max-width:980px}.sim-tabs a{margin-right:10px}.sim-grid{di
 
 /** Render the simulator page for `model` into `main`; returns a disposer. */
 export function mountMechSim(main: HTMLElement, model: string): () => void {
-  const key = MODELS[model] ? model : "fourbar";
+  // `model` comes from the URL hash: accept only an own key of the model table
+  const key = (Object.keys(MODELS).find((k) => k === model) ?? "fourbar") as keyof typeof MODELS;
   const M = MODELS[key];
   const p: Record<string, number> = Object.fromEntries(M.params.map((x) => [x.k, x.value]));
   let law: CamLaw = "cycloid";
   let th = 0, playing = true, raf = 0, last = performance.now();
   const meta = SIM_MODELS[key];
-  main.innerHTML = `<style>${SIM_CSS}</style><article class="sim tb-chapter" data-sim="${key}"><p class="sim-tabs">${Object.entries(SIM_MODELS).map(([k, v]) => (k === key ? `<b>${v.title}</b>` : `<a href="#/sim/${k}">${v.title}</a>`)).join("")}</p>
+  main.innerHTML = `<style>${SIM_CSS}</style><article class="sim tb-chapter"><p class="sim-tabs">${Object.entries(SIM_MODELS).map(([k, v]) => (k === key ? `<b>${v.title}</b>` : `<a href="#/sim/${k}">${v.title}</a>`)).join("")}</p>
 <h1>機構シミュレータ: ${meta.title}</h1><p class="tb-lead">パラメータを動かすと、動きとグラフがすぐに変わります。CAD の機構シミュレーション (アセンブリの「拘束を駆動」) と同じ計算を使っています。 <a href="#/c/${meta.chapter}">関連する章へ戻る</a></p>
 <div class="sim-grid"><div><svg class="sim-svg" viewBox="0 0 500 260" data-k="sim-view"></svg><p><button class="tb-btn" data-k="sim-play">一時停止</button> <input type="range" min="0" max="360" step="1" value="0" data-k="sim-angle" aria-label="入力角"> <span data-k="sim-ang">0°</span></p>
 <div class="sim-params"></div><p><button class="tb-btn" data-k="sim-csv">CSV 書き出し</button></p></div><div><div class="sim-sum" data-k="sim-sum"></div><div class="sim-plots"></div></div></div></article>`;
   const $ = <T extends Element>(s: string) => main.querySelector<T>(s)!;
+  main.querySelector(".sim")?.setAttribute("data-sim", key);
   const view = $<SVGSVGElement>('[data-k="sim-view"]'), plots = $<HTMLElement>(".sim-plots"), sum = $<HTMLElement>('[data-k="sim-sum"]');
   const ang = $<HTMLInputElement>('[data-k="sim-angle"]'), angT = $<HTMLElement>('[data-k="sim-ang"]');
   let res = M.sweep(p, law);
