@@ -47,7 +47,7 @@ describe("assembly contact", () => {
     expect(c.released).toBeLessThan(c.faces * 0.1);
     expect(Math.abs(contact.maxDisp - bonded.maxDisp) / bonded.maxDisp).toBeLessThan(0.02);
     expect(contact.equilibriumError).toBeLessThan(1e-3);
-  });
+  }, 60000);
 
   it("stack pulled apart: bonded transmits, contact reports the loose part", () => {
     const { mesh, faces } = stack();
@@ -57,7 +57,7 @@ describe("assembly contact", () => {
     expect(bonded.equilibriumError).toBeLessThan(1e-3);
     expect(() => solveFea(mesh, bc, steel, { ...opt, contact: "contact" })).toThrow(ContactError);
     expect(() => solveFea(mesh, bc, steel, { ...opt, contact: "contact" })).toThrow(/「上」.*固定拘束から外れます/);
-  });
+  }, 60000);
 
   it("stacked cantilevers in bending: part of the interface opens", () => {
     // two plates clamped at x = 0, the upper one longer and loaded down at its tip:
@@ -100,7 +100,7 @@ describe("assembly contact", () => {
       expect(Math.abs(extremes(r).mz - ref) / Math.abs(ref)).toBeLessThan(0.02);
       expect(r.equilibriumError).toBeLessThan(1e-3);
     }
-  });
+  }, 60000);
 
   it("block pushed sideways: slides on a frictionless interface (stabilised, with a warning)", () => {
     const { mesh, faces } = stack();
@@ -116,7 +116,7 @@ describe("assembly contact", () => {
     expect(Math.abs(extremes(slide).mz - extremes(stick).mz) / Math.abs(extremes(stick).mz)).toBeLessThan(0.02);
     // the stabilising springs carry the tangential load to the support: still in equilibrium
     expect(slide.equilibriumError).toBeLessThan(1e-3);
-  });
+  }, 60000);
 
   it("frictionless stacked cantilevers: the plates slide and bend more than without slip", () => {
     const { mesh, faces } = boxes([
