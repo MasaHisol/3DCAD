@@ -6,8 +6,10 @@ import { solvePlastic } from "./nonlinear";
 import { solveDynamic, type DynamicOptions } from "./dynamic";
 import { solveBuckling, solveModal, solveThermal, type ThermalBoundary, type ThermalMaterial } from "./advanced";
 import { initKxPool } from "./par";
+import { solveAdaptive } from "./adaptive";
+import { plateProblem } from "./plate2d";
 
-export type AnalysisKind = "static" | "modal" | "buckling" | "thermal" | "thermalStress" | "topology" | "plastic" | "dynamic";
+export type AnalysisKind = "static" | "modal" | "buckling" | "thermal" | "thermalStress" | "topology" | "plastic" | "dynamic" | "adaptive";
 
 export interface FeaRequest {
   kind?: AnalysisKind;
@@ -20,6 +22,8 @@ export interface FeaRequest {
   thermal?: { bc: ThermalBoundary; mat: ThermalMaterial; Tref: number };
   topo?: TopoOptions;
   dynamic?: DynamicOptions;
+  /** Adaptive plate analysis (adaptive.ts): target error (%), iterations, element limit; thermal stress when `thermal` is set. */
+  adaptive?: { targetError: number; maxIterations: number; maxElements?: number };
   /** Ports to the page-spawned helper threads (multi-core K·x). */
   ports?: MessagePort[];
 }
@@ -49,6 +53,12 @@ self.onmessage = async (e: MessageEvent<FeaRequest>) => {
       const d = solveDynamic(mesh, bc, mat, e.data.density ?? 7.85, opt, e.data.dynamic ?? { kind: "harmonic", damping: 0.02 }, progress);
       const { staticResult, ...meta } = d;
       result = { ...staticResult, dynamic: meta };
+    } else if (kind === "adaptive") {
+      const th = e.data.thermal;
+      const pp = plateProblem(mesh, bc, th && { bc: th.bc, k: th.mat.k, alpha: th.mat.alpha, Tref: th.Tref });
+      const a = e.data.adaptive ?? { targetError: 2, maxIterations: 10 };
+      const r = solveAdaptive(pp.dom, pp.bc, { E: mat.E, nu: mat.nu, thickness: pp.thickness, ...a }, (step) => self.postMessage({ step }));
+      result = { ...r, axes: pp.axes, ignoredForce: pp.ignoredForce };
     } else if (kind === "topology") result = solveTopology(mesh, bc, mat, opt, e.data.topo ?? { volFrac: 0.4 }, progress);
     else {
       const th = e.data.thermal!;

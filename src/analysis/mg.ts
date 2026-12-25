@@ -7,6 +7,8 @@
 // symmetric positive definite preconditioner for CG. Damped Jacobi smoothing,
 // dense Cholesky on the coarsest level.
 
+import { assembleBcsr, bcsrBytes, bcsrMul, BCSR_MAX_BYTES, type Bcsr } from "./bcsr";
+
 const CORNERS = [
   [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
   [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
@@ -36,6 +38,8 @@ interface Level {
   nNodes: number;
   free: Uint8Array;
   invDiag: Float64Array;
+  /** Assembled operator of a coarse level (bcsr.ts), when it fits. */
+  A?: Bcsr;
 }
 
 /** Q for a child cube at offset (a,b,c) ∈ {0,1}³ inside its parent: child dofs × parent dofs. */
@@ -151,6 +155,7 @@ export class Multigrid {
       const cused = new Uint8Array(CX * CY * CZ);
       for (let e = 0; e < cne; e++) for (const [a, b, c] of CORNERS) cused[((celems[e * 3 + 2] + c) * CY + celems[e * 3 + 1] + b) * CX + celems[e * 3] + a] = 1;
       const L = this.makeLevel(cd, Int32Array.from(celems), mats, cfixed, cused);
+      if (bcsrBytes(L.nNodes, true) < BCSR_MAX_BYTES / 2) L.A = assembleBcsr(L.nNodes, L.conn, cne, (e) => mats.subarray(e * 576, e * 576 + 576), () => 1, true);
       const d = new Float64Array(L.nNodes * 3);
       for (let e = 0; e < cne; e++) for (let a = 0; a < 24; a++) d[L.conn[e * 8 + ((a / 3) | 0)] * 3 + (a % 3)] += mats[e * 576 + a * 25];
       for (let i = 0; i < d.length; i++) L.invDiag[i] = L.free[i] && d[i] > 0 ? 1 / d[i] : 0;
@@ -177,6 +182,11 @@ export class Multigrid {
     const L = this.levels[l];
     if (l === 0 && this.fine.fineApply) {
       this.fine.fineApply(x, y);
+      for (let i = 0; i < y.length; i++) if (!L.free[i]) y[i] = 0;
+      return;
+    }
+    if (L.A) {
+      bcsrMul(L.A, x, y);
       for (let i = 0; i < y.length; i++) if (!L.free[i]) y[i] = 0;
       return;
     }
@@ -341,8 +351,13 @@ export class Multigrid {
     }
     const w = this.work(l);
     const tmp = w.tmp, r = w.r, rc = w.rc!, xc = w.xc!;
-    x.fill(0);
-    this.smooth(l, b, x, tmp);
+    // first Jacobi sweep from x = 0 needs no product
+    for (let i = 0; i < x.length; i++) x[i] = this.omega * L.invDiag[i] * b[i];
+    if (this.sweeps > 1) {
+      this.sweeps--;
+      this.smooth(l, b, x, tmp);
+      this.sweeps++;
+    }
     this.apply(l, x, tmp);
     for (let i = 0; i < r.length; i++) r[i] = b[i] - tmp[i];
     this.restrict(l, r, rc);
