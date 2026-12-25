@@ -12,7 +12,8 @@ import { PropertyPanel } from "../ui/panel";
 import type { Pick, ToolHandler } from "../viewer/viewport";
 import type { BodyMesh } from "../kernel/protocol";
 import { trisToStl } from "../io/meshin";
-import type { TopoResult } from "./topo";
+import type { TopoOptions, TopoResult } from "./topo";
+import { topoOptionFields } from "./topoUi";
 import { THERMAL_MATERIALS, type BucklingResult, type ModalResult, type ThermalBoundary, type ThermalResult } from "./advanced";
 import { FEA_MATERIALS, sampleDisp, sampleNodal, type FeaBoundary, type FeaMesh, type FeaResult, type GridLike } from "./fea";
 import type { AnalysisKind, FeaRequest } from "./worker";
@@ -125,6 +126,8 @@ export class StressCommand implements Command {
   /** Zoomed (sub-model) result around the stress peak. */
   private sub: { r: FeaResult; lo: number[]; hi: number[] } | null = null;
   private topoIters = 40;
+  /** Stage 7 SIMP options (update rule, filter, manufacturing constraints). */
+  private topoOpt: Omit<TopoOptions, "volFrac" | "iterations"> = { filter: "density", update: "oc" };
   private nModes = 6;
   private dynKind: "harmonic" | "transient" = "harmonic";
   private damping = "2";
@@ -300,6 +303,7 @@ export class StressCommand implements Command {
       p.expr(bc, "残す体積の割合", this.volFrac, "%", (e) => (this.volFrac = e));
       const ti = p.select(bc, "反復回数", ["20", "40", "60"].map((v) => ({ value: v, label: `${v} 回` })), String(this.topoIters), (v) => (this.topoIters = Number(v)));
       ti.dataset.k = "topoIters";
+      topoOptionFields(p, bc, this.topoOpt);
       p.note(bc, "固定面と荷重面の近くは必ず残し、指定した体積で最も剛性の高い (変形しにくい) 形状を探します。結果はメッシュとして STL 書き出し・モデルへの追加ができます。");
     }
     if (this.kind === "plastic")
@@ -556,7 +560,7 @@ export class StressCommand implements Command {
     if (k === "topology") {
       req.bc = this.structural(tris, true);
       req.opt.targetElements = Math.min(target, 12000);
-      req.topo = { volFrac: evalWith(this.app.values(), this.volFrac) / 100, iterations: this.topoIters };
+      req.topo = { volFrac: evalWith(this.app.values(), this.volFrac) / 100, iterations: this.topoIters, ...this.topoOpt };
     }
     if (k === "plastic") {
       req.bc = this.structural(tris, true);

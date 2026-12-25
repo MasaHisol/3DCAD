@@ -103,6 +103,7 @@ export const PART_COMMANDS: CommandDef[] = [
   look("stress", "応力解析", "stress", "固定面と荷重を指定して線形静解析を行い、ミーゼス応力・変位・安全率を色分け表示します。"),
   act("tolstack", "公差累積", "measure", "寸法の連鎖からすき間のワーストケース・統計的 (RSS)・モンテカルロのばらつきを計算します。", (app) => openToleranceStack(app.store.doc.name, app.values())),
   look("cam", "CAM", "cam", "スケッチのプロファイルからポケット・輪郭・穴あけの工具経路を作成し、G コードを書き出します (2.5 軸)。"),
+  look("cam3d", "3 軸 CAM", "cam", "ボディの 3 軸工具経路 (荒取り・等高線・走査線・外形) を作り、素材の削り取りシミュレーション・削り込みチェック・G コード書き出しを行います。", { keywords: ["cam", "3axis", "toolpath", "gcode", "gouge"] }),
   look("draftcheck", "勾配解析", "draft", "型抜き方向に対する面の勾配角を色分けし、勾配不足・アンダーカットの面を表示します。", { keywords: ["draft analysis", "undercut"] }),
   look("printcheck", "3D プリント", "printcheck", "オーバーハング・薄肉・開いたエッジを色分けし、材料・造形時間の目安を表示します。"),
   withViewer(act("iprops", "iProperties", "iprops", "質量、体積、表面積、重心などの物理プロパティと概要情報。", (app) => openIProperties(app))),
@@ -183,7 +184,7 @@ export const PART_TABS_2: LayoutTab[] = [
     env: "part",
     panels: [
       { title: "測定", items: ["measure", "measure-hole", "measure-pcd", { stack: ["measure-thickness", "measure-clearance", "measure-notes"] }] },
-      { title: "解析", items: ["stress", "tolstack", "cam", { stack: ["printcheck", "draftcheck", "dfm"] }] },
+      { title: "解析", items: ["stress", "tolstack", { stack: ["cam", "cam3d"] }, { stack: ["printcheck", "draftcheck", "dfm"] }] },
       { title: "プロパティ", items: ["iprops"] },
       MARKUP_PANEL,
     ],

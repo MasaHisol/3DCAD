@@ -61,6 +61,7 @@ export function buildCommands(app: App): CommandRegistry {
     ...MEASURE_COMMAND_INFO,
     stress: { id: "stress", label: "応力解析", icon: "stress" },
     cam: { id: "cam", label: "CAM", icon: "cam" },
+    cam3d: { id: "cam3d", label: "3 軸 CAM", icon: "cam" },
     printcheck: { id: "printcheck", label: "3D プリント チェック", icon: "printcheck" },
     "pmi-dim": { id: "pmi-dim", label: "3D 寸法 (MBD)", icon: "dimension" },
     "pmi-diameter": { id: "pmi-diameter", label: "3D 直径 (MBD)", icon: "hole" },
