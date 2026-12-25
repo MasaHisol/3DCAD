@@ -17,6 +17,8 @@ export interface SolveInput {
   dimValues: Map<string, number>;
   /** Points held in place for this solve (e.g. the one being dragged). */
   hold?: Set<string>;
+  /** Solve the whole sketch as one system (no cluster decomposition; for benchmarks). */
+  monolithic?: boolean;
 }
 
 export interface SolveResult {
@@ -25,6 +27,8 @@ export interface SolveResult {
   /** Remaining degrees of freedom (0 = fully constrained). */
   dof: number;
   iterations: number;
+  /** Number of independent clusters solved. */
+  clusters?: number;
 }
 
 type Getter = () => number;
@@ -34,17 +38,29 @@ interface VarRef {
   set: (v: number) => void;
 }
 
-interface Sys {
+/** Which constraint / dimension a residual comes from ("" = implicit arc radius). */
+export interface ResidualTag {
+  owner: string;
+  kind: "constraint" | "dimension" | "implicit";
+  /** Entity ids (points / circles) the residual depends on. */
+  ents: string[];
+}
+
+export interface Sys {
   vars: VarRef[];
+  /** Entity id owning each variable (point x/y, circle r). */
+  varOwner: string[];
   residuals: (() => number)[];
+  tags: ResidualTag[];
 }
 
 const EPS = 1e-9;
 
-function buildSystem(inp: SolveInput): Sys {
+export function buildSystem(inp: SolveInput): Sys {
   const ents = new Map(inp.entities.map((e) => [e.id, e]));
   const pt = (id: string) => ents.get(id) as SkPoint;
   const vars: VarRef[] = [];
+  const varOwner: string[] = [];
   const fixedPts = new Set<string>();
   for (const c of inp.constraints) if (c.type === "fix") fixedPts.add(c.refs[0]);
 
@@ -53,12 +69,31 @@ function buildSystem(inp: SolveInput): Sys {
       if (e.fixed || e.ref || fixedPts.has(e.id) || inp.hold?.has(e.id)) continue;
       vars.push({ get: () => e.x, set: (v) => (e.x = v) });
       vars.push({ get: () => e.y, set: (v) => (e.y = v) });
+      varOwner.push(e.id, e.id);
     } else if (e.type === "circle" && !e.ref) {
       vars.push({ get: () => e.r, set: (v) => (e.r = Math.max(v, 1e-6)) });
+      varOwner.push(e.id);
     }
   }
 
   const R: (() => number)[] = [];
+  const tags: ResidualTag[] = [];
+  const expand = (ids: string[]): string[] => {
+    const out = new Set<string>();
+    for (const id of ids) {
+      const e = ents.get(id);
+      if (!e) continue;
+      if (e.type === "point") out.add(id);
+      else if (e.type === "line") out.add(e.p1).add(e.p2);
+      else if (e.type === "circle") out.add(e.c).add(id);
+      else out.add(e.c).add(e.p1).add(e.p2);
+    }
+    return [...out];
+  };
+  const tagTo = (owner: string, kind: ResidualTag["kind"], refs: string[]) => {
+    const t: ResidualTag = { owner, kind, ents: expand(refs) };
+    while (tags.length < R.length) tags.push(t);
+  };
   const lineOf = (id: string) => {
     const l = ents.get(id) as SkLine;
     return { a: pt(l.p1), b: pt(l.p2) };
@@ -79,6 +114,7 @@ function buildSystem(inp: SolveInput): Sys {
     if (e.type === "arc") {
       const c = pt(e.c), p1 = pt(e.p1), p2 = pt(e.p2);
       R.push(() => Math.hypot(p1.x - c.x, p1.y - c.y) - Math.hypot(p2.x - c.x, p2.y - c.y));
+      tagTo(e.id, "implicit", [e.id]);
     }
   }
 
@@ -205,6 +241,7 @@ function buildSystem(inp: SolveInput): Sys {
       case "fix":
         break;
     }
+    tagTo(c.id, "constraint", c.refs);
   }
 
   for (const d of inp.dimensions) {
@@ -212,10 +249,10 @@ function buildSystem(inp: SolveInput): Sys {
     const v = inp.dimValues.get(d.id);
     if (v === undefined) continue;
     const f = dimensionResidual(d, ents, v);
-    if (f) R.push(f);
+    if (f) R.push(f), tagTo(d.id, "dimension", d.refs);
   }
 
-  return { vars, residuals: R };
+  return { vars, varOwner, residuals: R, tags };
 }
 
 /** Current measured value of a dimension (mm or degrees). */
@@ -307,11 +344,11 @@ function pointPoint(type: SkDimension["type"], a: SkPoint, b: SkPoint, v: number
 
 // ------------------------------------------------------------ numerics ---
 
-function evalR(sys: Sys): number[] {
+export function evalR(sys: Sys): number[] {
   return sys.residuals.map((f) => f());
 }
 
-function jacobian(sys: Sys, r0: number[]): number[][] {
+export function jacobian(sys: Sys, r0: number[]): number[][] {
   const m = r0.length, n = sys.vars.length;
   const J: number[][] = Array.from({ length: m }, () => new Array(n).fill(0));
   for (let j = 0; j < n; j++) {
@@ -350,7 +387,7 @@ function solveLinear(A: number[][], b: number[]): number[] | null {
   return y;
 }
 
-function rank(J: number[][], n: number): number {
+export function rank(J: number[][], n: number): number {
   const M = J.map((r) => [...r]);
   let rk = 0;
   const m = M.length;
@@ -371,8 +408,34 @@ function rank(J: number[][], n: number): number {
 
 const norm2 = (r: number[]) => r.reduce((s, x) => s + x * x, 0);
 
-export function solve(inp: SolveInput, maxIter = 60): SolveResult {
-  const sys = buildSystem(inp);
+/** Splits the system into independent clusters (union-find over shared variables). */
+export function decompose(sys: Sys): Sys[] {
+  const n = sys.vars.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const varsOf = new Map<string, number[]>();
+  sys.varOwner.forEach((o, j) => (varsOf.get(o) ?? varsOf.set(o, []).get(o)!).push(j));
+  const deps = sys.tags.map((t) => t.ents.flatMap((e) => varsOf.get(e) ?? []));
+  for (const d of deps) for (let k = 1; k < d.length; k++) parent[find(d[k])] = find(d[0]);
+  // the variables of one entity always stay together (x / y of a free point)
+  for (const js of varsOf.values()) for (let k = 1; k < js.length; k++) parent[find(js[k])] = find(js[0]);
+  const groups = new Map<number, { vars: number[]; res: number[] }>();
+  const group = (root: number) => groups.get(root) ?? groups.set(root, { vars: [], res: [] }).get(root)!;
+  for (let j = 0; j < n; j++) group(find(j)).vars.push(j);
+  const constant: number[] = [];
+  deps.forEach((d, i) => (d.length ? group(find(d[0])).res.push(i) : constant.push(i)));
+  const out: Sys[] = [...groups.values()].map((g) => ({
+    vars: g.vars.map((j) => sys.vars[j]),
+    varOwner: g.vars.map((j) => sys.varOwner[j]),
+    residuals: g.res.map((i) => sys.residuals[i]),
+    tags: g.res.map((i) => sys.tags[i]),
+  }));
+  if (constant.length) out.push({ vars: [], varOwner: [], residuals: constant.map((i) => sys.residuals[i]), tags: constant.map((i) => sys.tags[i]) });
+  return out;
+}
+
+/** Damped Gauss-Newton on one system; returns squared residual norm and iterations. */
+function solveSys(sys: Sys, maxIter: number): { err: number; it: number; r: number[] } {
   const n = sys.vars.length;
   let r = evalR(sys);
   let err = norm2(r);
@@ -420,7 +483,19 @@ export function solve(inp: SolveInput, maxIter = 60): SolveResult {
       if (!improved) break;
     }
   }
-  let dof = n;
-  if (n > 0 && r.length > 0) dof = n - rank(jacobian(sys, r), n);
-  return { ok: err < 1e-10, residual: Math.sqrt(err), dof, iterations: it };
+  return { err, it, r };
+}
+
+export function solve(inp: SolveInput, maxIter = 60): SolveResult {
+  const all = buildSystem(inp);
+  const parts = inp.monolithic ? [all] : decompose(all);
+  let err = 0, it = 0, dof = 0;
+  for (const sys of parts) {
+    const res = solveSys(sys, maxIter);
+    err += res.err;
+    it = Math.max(it, res.it);
+    const n = sys.vars.length;
+    dof += n > 0 && res.r.length > 0 ? n - rank(jacobian(sys, res.r), n) : n;
+  }
+  return { ok: err < 1e-10, residual: Math.sqrt(err), dof, iterations: it, clusters: parts.length };
 }

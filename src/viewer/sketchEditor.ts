@@ -2,7 +2,10 @@ import * as THREE from "three";
 import { evaluate, formatNumber } from "../core/expr";
 import { DocumentStore, uid } from "../core/document";
 import { createsCycle, evaluateParams } from "../core/params";
-import { planeToWorld, solveSketch, worldToPlane } from "../core/resolve";
+import { planeToWorld, sketchSolveInput, solveSketch, worldToPlane } from "../core/resolve";
+import { analyzeSketch, type SketchAnalysis } from "../sketch/analysis";
+import { pointsOf } from "../sketch/blocks";
+import { underlaySnapPoints } from "../sketch/underlay";
 import type {
   ConstraintType,
   DimensionType,
@@ -39,6 +42,8 @@ export interface SketchHost {
   status(msg: string): void;
   toast(msg: string, kind?: "info" | "warn" | "error"): void;
   dofChanged(dof: number, ok: boolean): void;
+  /** DOF analysis after every change (status colours, redundant / conflicting constraints). */
+  analysisChanged?(a: SketchAnalysis): void;
   toolChanged(tool: SketchTool): void;
   selectionChanged(): void;
   /** Model edges for "Project Geometry". */
@@ -106,6 +111,8 @@ export class SketchEditor implements ToolHandler {
   cursor = "crosshair";
   dof = 0;
   solvedOk = true;
+  /** Last DOF analysis (per-entity status, constraint issues). */
+  analysis: SketchAnalysis | null = null;
 
   private renderer: SketchRenderer;
   private preview = new THREE.Group();
@@ -176,6 +183,8 @@ export class SketchEditor implements ToolHandler {
     this.dof = res.dof;
     this.solvedOk = res.ok;
     this.host.dofChanged(res.dof, res.ok);
+    this.analysis = analyzeSketch(sketchSolveInput(sk, this.values()));
+    this.host.analysisChanged?.(this.analysis);
     // drop stale selection
     const ids = new Set([...sk.entities.map((e) => e.id), ...sk.dimensions.map((d) => d.id), ...sk.constraints.map((c) => c.id)]);
     for (const s of [...this.selected]) if (!ids.has(s)) this.selected.delete(s);
@@ -188,6 +197,9 @@ export class SketchEditor implements ToolHandler {
     this.renderer.render(sk, {
       active: true,
       fullyConstrained: this.dof === 0 && this.solvedOk,
+      status: this.analysis?.status,
+      issues: new Set(this.analysis?.issues.map((i) => i.owner) ?? []),
+      underlay: sk.underlay?.visible === false ? undefined : sk.underlay?.segs,
       selected: this.selected,
       hover: this.hoverId,
       showConstraints: this.showConstraints,
@@ -265,6 +277,10 @@ export class SketchEditor implements ToolHandler {
       if (exclude.has(p.id)) continue;
       const d = Math.hypot(p.x - uv[0], p.y - uv[1]);
       if (d < bd) (bd = d), (best = { uv: [p.x, p.y], pointId: p.id, label: "一致" });
+    }
+    for (const [x, y] of underlaySnapPoints(sk.underlay)) {
+      const d = Math.hypot(x - uv[0], y - uv[1]);
+      if (d < bd) (bd = d), (best = { uv: [x, y], label: "下絵" });
     }
     if (best) return best;
     // midpoints of lines
@@ -378,14 +394,15 @@ export class SketchEditor implements ToolHandler {
       // start drag
       const sk = this.sk;
       const ent = sk.entities.find((x) => x.id === hit.id)!;
-      const pids = entityPoints(ent);
+      const blk = sk.blocks?.find((b) => b.entities.includes(ent.id));
+      const pids = blk ? [...pointsOf(sk, blk.entities)] : entityPoints(ent);
       const pts = pointMap(sk);
       const orig = new Map<string, Vec2>();
       for (const id of pids) {
         const p = pts.get(id);
         if (p && !p.fixed && !p.ref) orig.set(id, [p.x, p.y]);
       }
-      if (ent.type === "circle") orig.set(ent.id + ":r", [ent.r, 0]);
+      if (ent.type === "circle" && !blk) orig.set(ent.id + ":r", [ent.r, 0]);
       if (orig.size) this.drag = { ids: pids, start: uv, orig, snap: this.store.snapshot(), moved: false };
       this.redraw();
       return;

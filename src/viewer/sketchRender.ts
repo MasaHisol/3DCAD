@@ -18,6 +18,12 @@ export interface SketchStyle {
   onDimDblClick?: (d: SkDimension, el: HTMLElement) => void;
   onDimPointerDown?: (d: SkDimension, e: PointerEvent) => void;
   onConstraintClick?: (id: string, e: MouseEvent) => void;
+  /** Constraint status per entity (full / under / over) from the DOF analysis. */
+  status?: Map<string, "full" | "under" | "over">;
+  /** Redundant / conflicting constraint and dimension ids (drawn in red). */
+  issues?: Set<string>;
+  /** DXF underlay segments (sketch coordinates), drawn as faint reference lines. */
+  underlay?: [number, number, number, number][];
 }
 
 const C = {
@@ -29,7 +35,17 @@ const C = {
   hover: new THREE.Color("#f43f5e"),
   inactive: new THREE.Color("#4b5563"),
   dim: new THREE.Color("#0f5132"),
+  over: new THREE.Color("#dc2626"),
+  underlay: new THREE.Color("#9aa5b4"),
 };
+
+/** Colour of an entity from its constraint status (falls back to the whole-sketch state). */
+function statusColor(style: SketchStyle, id: string): THREE.Color {
+  const st = style.status?.get(id);
+  if (st === "over") return C.over;
+  if (st) return st === "full" ? C.curveDone : C.curve;
+  return style.fullyConstrained ? C.curveDone : C.curve;
+}
 
 const GLYPH: Record<string, string> = {
   horizontal: "H",
@@ -139,11 +155,19 @@ export class SketchRenderer {
       });
     }
 
+    if (style.underlay?.length) {
+      const segs = style.underlay.flatMap(([x1, y1, x2, y2]) => [new THREE.Vector3(x1, y1, 0), new THREE.Vector3(x2, y2, 0)]);
+      const ul = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), new THREE.LineBasicMaterial({ color: C.underlay, transparent: true, opacity: 0.7, depthTest }));
+      ul.name = "sketch-underlay";
+      ul.renderOrder = 4;
+      g.add(ul);
+    }
+
     for (const e of sk.entities) {
       if (e.type === "point") continue;
       const poly = entityPolyline(e, pts);
       const geo = new THREE.BufferGeometry().setFromPoints(poly.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-      let color = style.active ? (style.fullyConstrained ? C.curveDone : C.curve) : C.inactive;
+      let color = style.active ? statusColor(style, e.id) : C.inactive;
       if (e.ref) color = C.ref;
       else if (e.construction) color = C.construction;
       if (style.selected.has(e.id)) color = C.select;
@@ -165,7 +189,7 @@ export class SketchRenderer {
       const cols: number[] = [];
       for (const p of ptsList) {
         pos.push(p.x, p.y, 0);
-        let c = p.fixed || p.ref ? C.ref : style.fullyConstrained ? C.curveDone : C.curve;
+        let c = p.fixed || p.ref ? C.ref : statusColor(style, p.id);
         if (style.selected.has(p.id)) c = C.select;
         if (style.hover === p.id) c = C.hover;
         cols.push(c.r, c.g, c.b);
@@ -192,13 +216,13 @@ export class SketchRenderer {
     if (geo) segs.push(...geo);
     if (segs.length) {
       const bg = new THREE.BufferGeometry().setFromPoints(segs.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-      const col = style.selected.has(d.id) ? C.select : d.driven ? C.construction : C.dim;
+      const col = style.selected.has(d.id) ? C.select : style.issues?.has(d.id) ? C.over : d.driven ? C.construction : C.dim;
       const ls = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: col, depthTest: false }));
       ls.renderOrder = 7;
       g.add(ls);
     }
     const el = document.createElement("div");
-    el.className = "dim-label" + (d.driven ? " driven" : "") + (style.selected.has(d.id) ? " selected" : "");
+    el.className = "dim-label" + (d.driven ? " driven" : "") + (style.selected.has(d.id) ? " selected" : "") + (style.issues?.has(d.id) ? " issue" : "");
     el.textContent = style.dimText(d, value);
     el.title = d.driven ? "従属寸法 (参照)" : "ダブルクリックで編集";
     el.addEventListener("dblclick", (e) => {
@@ -240,8 +264,9 @@ export class SketchRenderer {
       const k = count.get(anchorId) ?? 0;
       count.set(anchorId, k + 1);
       const el = document.createElement("div");
-      el.className = "cons-glyph" + (style.selected.has(c.id) ? " selected" : "");
+      el.className = "cons-glyph" + (style.selected.has(c.id) ? " selected" : "") + (style.issues?.has(c.id) ? " issue" : "");
       el.textContent = glyph;
+      el.dataset.cid = c.id;
       el.title = c.type;
       el.addEventListener("pointerdown", (ev) => {
         ev.stopPropagation();

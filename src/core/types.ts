@@ -145,6 +145,26 @@ export interface SketchFeature extends FeatureBase {
   constraints: SkConstraint[];
   dimensions: SkDimension[];
   visible?: boolean;
+  /** Sketch blocks: groups of entities moved / inserted as one rigid unit. */
+  blocks?: SketchBlock[];
+  /** DXF underlay: reference lines to trace (not sketch geometry, no profiles). */
+  underlay?: SketchUnderlay;
+}
+
+export interface SketchBlock {
+  id: string;
+  name: string;
+  /** Entity ids of the block (curves and points). */
+  entities: string[];
+  /** Block definition this instance was inserted from. */
+  source?: string;
+}
+
+export interface SketchUnderlay {
+  name: string;
+  /** Line segments [x1, y1, x2, y2] in sketch coordinates. */
+  segs: [number, number, number, number][];
+  visible?: boolean;
 }
 
 export interface ExtrudeFeature extends FeatureBase {
@@ -606,4 +626,6 @@ export interface PartDocument {
   markup?: import("../markup/types").MarkupFile;
   /** Saved display states (表示状態) of the bodies; absent in older files. */
   views?: import("./viewState").PartView[];
+  /** Topology-name re-attachments chosen by the user (broken name -> chosen name), reused automatically. */
+  refMemory?: Record<string, string>;
 }

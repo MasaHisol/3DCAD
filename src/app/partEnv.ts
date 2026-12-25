@@ -124,6 +124,7 @@ export function enterSketch(app: App, id: string) {
       app.statusDof.textContent = !ok ? "⚠ 拘束を解けません" : dof === 0 ? "✓ 完全拘束" : `${dof} 個の寸法/拘束が必要`;
       app.statusDof.className = "st-dof " + (!ok ? "bad" : dof === 0 ? "ok" : "");
     },
+    analysisChanged: (a) => void import("../sketch/ui").then((m) => m.analysisChanged(app, a)),
     toolChanged: () => app.ribbon.refresh(),
     selectionChanged: () => app.ribbon.refresh(),
     modelEdge: (p) => app.modelEdgeInfo(p.body, p.index),

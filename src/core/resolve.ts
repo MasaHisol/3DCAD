@@ -7,7 +7,8 @@ import { threadByName } from "./threads";
 import { flangeSpecs, legLength, matchEdge, outerEdges, sheetStyle, type SheetEdge } from "../sheetmetal/sheet";
 import { ORIGIN_PLANES } from "./document";
 import { findRegions, pointInRegion, type Region } from "../sketch/profiles";
-import { solve, type SolveResult } from "../sketch/solver";
+import { solve, type SolveInput, type SolveResult } from "../sketch/solver";
+import { blockHold } from "../sketch/blocks";
 import { evalWith } from "./params";
 import { findSize, sectionShape } from "../library/steel";
 import { isSurfaceFeature, resolveSurfaceFeature } from "./surfaceResolve";
@@ -49,13 +50,20 @@ export function worldToPlane(p: PlaneDef, w: Vec3): Vec2 {
 
 /** Solve one sketch in place using the current parameter values. */
 export function solveSketch(sk: SketchFeature, values: Map<string, number>, hold?: Set<string>): SolveResult {
+  return solve(sketchSolveInput(sk, values, hold));
+}
+
+/** Solver input of a sketch: driving dimension values, held points (incl. rigid block points). */
+export function sketchSolveInput(sk: SketchFeature, values: Map<string, number>, hold?: Set<string>): SolveInput {
   const dimValues = new Map<string, number>();
   for (const d of sk.dimensions) {
     if (d.driven) continue;
     const v = values.get(d.param);
     if (v !== undefined) dimValues.set(d.id, v);
   }
-  return solve({ entities: sk.entities, constraints: sk.constraints, dimensions: sk.dimensions, dimValues, hold });
+  const bh = sk.blocks?.length ? blockHold(sk) : null;
+  const h = bh ? new Set([...(hold ?? []), ...bh]) : hold;
+  return { entities: sk.entities, constraints: sk.constraints, dimensions: sk.dimensions, dimValues, hold: h };
 }
 
 /** Points usable as hole centres: free-standing sketch points. */
