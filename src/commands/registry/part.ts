@@ -173,7 +173,8 @@ export const PART_TABS_2: LayoutTab[] = [
       { title: "セットアップ", items: ["sm-style"] },
       { title: "作成", items: ["sheetFace", "flange"] },
       { title: "修正", items: ["sm-cut"] },
-      { title: "展開", items: ["sm-flat"] },
+      { title: "展開", items: ["sm-flat", { stack: ["sm-bendseq", "sm-nest"] }] },
+      { title: "検査", items: ["dfm"] },
     ],
   },
   {
@@ -182,7 +183,7 @@ export const PART_TABS_2: LayoutTab[] = [
     env: "part",
     panels: [
       { title: "測定", items: ["measure", "measure-hole", "measure-pcd", { stack: ["measure-thickness", "measure-clearance", "measure-notes"] }] },
-      { title: "解析", items: ["stress", "tolstack", "cam", { stack: ["printcheck", "draftcheck"] }] },
+      { title: "解析", items: ["stress", "tolstack", "cam", { stack: ["printcheck", "draftcheck", "dfm"] }] },
       { title: "プロパティ", items: ["iprops"] },
       MARKUP_PANEL,
     ],

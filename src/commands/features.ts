@@ -145,7 +145,7 @@ export function buildCommands(app: App): CommandRegistry {
     return null;
   };
   const needsProfile = new Set(["extrude", "revolve", "loft", "sweep", "sheetFace", "coil"]);
-  const needsBody = new Set(["draft", "split", "rib", "thicken", "stress", "fillet", "chamfer", "shell", "hole", "move", "pushpull", "thread", "flange", "weld", "printcheck", "directEdit", "draftcheck"]);
+  const needsBody = new Set(["draft", "split", "rib", "thicken", "stress", "fillet", "chamfer", "shell", "hole", "move", "pushpull", "thread", "flange", "weld", "printcheck", "directEdit", "draftcheck", "dfm"]);
   return {
     get: (id) => info[id],
     run: (id) => {
