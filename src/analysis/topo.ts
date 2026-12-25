@@ -11,6 +11,8 @@
 
 import { assembleLoads, buildGrid, buildOperator, CORNERS, type FeaBoundary, type FeaMaterial, type FeaMesh, type FeaOptions } from "./fea";
 
+export type Axis = "x" | "y" | "z";
+
 export interface TopoOptions {
   /** Target fraction of the original volume (0.05 – 0.95). */
   volFrac: number;
@@ -18,6 +20,20 @@ export interface TopoOptions {
   penal?: number;
   /** Filter radius in elements. */
   filterR?: number;
+  /** Sensitivity filter (Sigmund 1997, default) or density filter (Bruns & Tortorelli 2001). */
+  filter?: "sensitivity" | "density";
+  /** Optimality criteria (default) or the method of moving asymptotes (Svanberg 1987). */
+  update?: "oc" | "mma";
+  /** Mirror planes through the part centre (normal axis). */
+  symmetry?: Axis[];
+  /** Minimum member size (mm): widens the filter to about half of it. */
+  minMember?: number;
+  /** Extrusion constraint: constant cross-section along this axis. */
+  extrusion?: Axis;
+  /** Draw (casting / moulding) direction: no undercuts when pulling the tool along +axis. */
+  draw?: Axis;
+  /** Taubin smoothing passes on the result surface (default 4). */
+  smooth?: number;
 }
 
 export interface TopoResult {
@@ -31,6 +47,8 @@ export interface TopoResult {
   nodal: Float32Array;
   /** Compliance history (N·mm). */
   history: number[];
+  /** Volume fraction per iteration. */
+  volumeHistory: number[];
   volumeFraction: number;
   /** Optimised compliance / compliance of the full design. */
   stiffnessRatio: number;
@@ -40,6 +58,8 @@ export interface TopoResult {
   /** Iso-surface of the optimised shape (world mm). */
   surface: { positions: Float32Array; indices: Uint32Array };
 }
+
+const AX: Record<Axis, number> = { x: 0, y: 1, z: 2 };
 
 export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, opt: FeaOptions, topt: TopoOptions, progress?: (it: number, change: number) => void): TopoResult {
   const G = buildGrid(mesh, opt);
@@ -51,6 +71,7 @@ export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, 
   const p = topt.penal ?? 3, xmin = 1e-3;
   const vf = Math.min(0.95, Math.max(0.05, topt.volFrac));
   const maxIt = topt.iterations ?? 40;
+  const densityFilter = topt.filter === "density";
   // passive (always solid): elements touching supports or loaded nodes
   const passive = new Uint8Array(ne);
   for (let e = 0; e < ne; e++)
@@ -61,28 +82,103 @@ export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, 
   const x = new Float64Array(ne).fill(vf);
   for (let e = 0; e < ne; e++) if (passive[e]) x[e] = 1;
   // filter neighbourhoods on the grid
-  const R = topt.filterR ?? 1.5;
+  const R = Math.max(topt.filterR ?? 1.5, topt.minMember ? topt.minMember / (2 * G.h) + 0.5 : 0);
   const rr = Math.ceil(R);
   const index = new Int32Array(nx * ny * nz).fill(-1);
+  const ijk = (e: number): [number, number, number] => [elems[e * 3], elems[e * 3 + 1], elems[e * 3 + 2]];
   for (let e = 0; e < ne; e++) index[(elems[e * 3 + 2] * ny + elems[e * 3 + 1]) * nx + elems[e * 3]] = e;
+  const at = (a: number, b: number, c: number) => (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz ? -1 : index[(c * ny + b) * nx + a]);
   const nbr: { e: number; w: number }[][] = [];
+  const Ws = new Float64Array(ne);
   for (let e = 0; e < ne; e++) {
-    const i = elems[e * 3], j = elems[e * 3 + 1], k = elems[e * 3 + 2];
+    const [i, j, k] = ijk(e);
     const list: { e: number; w: number }[] = [];
     for (let dk = -rr; dk <= rr; dk++)
       for (let dj = -rr; dj <= rr; dj++)
         for (let di = -rr; di <= rr; di++) {
-          const a = i + di, b = j + dj, c = k + dk;
-          if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue;
-          const f = index[(c * ny + b) * nx + a];
+          const f = at(i + di, j + dj, k + dk);
           if (f < 0) continue;
           const w = R - Math.hypot(di, dj, dk);
-          if (w > 0) list.push({ e: f, w });
+          if (w > 0) list.push({ e: f, w }), (Ws[e] += w);
         }
     nbr.push(list);
   }
+  // ---- manufacturing constraints: groups of elements that share one density
+  const parent = Int32Array.from({ length: ne }, (_, i) => i);
+  const find = (a: number): number => (parent[a] === a ? a : (parent[a] = find(parent[a])));
+  const join = (a: number, b: number) => {
+    if (a < 0 || b < 0 || passive[a] || passive[b]) return;
+    parent[find(a)] = find(b);
+  };
+  const dimsN = [nx, ny, nz];
+  for (let e = 0; e < ne; e++) {
+    const q = ijk(e);
+    for (const s of topt.symmetry ?? []) {
+      const m = [...q] as [number, number, number];
+      m[AX[s]] = dimsN[AX[s]] - 1 - q[AX[s]];
+      join(e, at(...m));
+    }
+    if (topt.extrusion) {
+      const m = [...q] as [number, number, number];
+      m[AX[topt.extrusion]] += 1;
+      join(e, at(...m));
+    }
+  }
+  const groups = new Map<number, number[]>();
+  for (let e = 0; e < ne; e++) if (!passive[e]) {
+    const r = find(e);
+    const g = groups.get(r);
+    if (g) g.push(e);
+    else groups.set(r, [e]);
+  }
+  const multi = [...groups.values()].filter((g) => g.length > 1);
+  const average = (v: Float64Array) => {
+    for (const g of multi) {
+      let s = 0;
+      for (const e of g) s += v[e];
+      s /= g.length;
+      for (const e of g) v[e] = s;
+    }
+  };
+  // draw direction: columns along the axis, density may only fall going against the pull (+axis)
+  const columns: number[][] = [];
+  if (topt.draw) {
+    const a = AX[topt.draw];
+    const o = [0, 1, 2].filter((k) => k !== a);
+    const byKey = new Map<number, number[]>();
+    for (let e = 0; e < ne; e++) {
+      const q = ijk(e);
+      const key = q[o[0]] * 100003 + q[o[1]];
+      const c = byKey.get(key);
+      if (c) c.push(e);
+      else byKey.set(key, [e]);
+    }
+    for (const c of byKey.values()) columns.push(c.sort((u, v) => ijk(u)[a] - ijk(v)[a]));
+  }
+  /** Projection onto the manufacturable designs (inside the volume bisection, so the volume stays exact). */
+  const project = (v: Float64Array) => {
+    average(v);
+    // pulling along +axis: material below must be at least as dense as above (no undercut cavities)
+    for (const c of columns) for (let t = c.length - 2; t >= 0; t--) if (!passive[c[t]]) v[c[t]] = Math.max(v[c[t]], v[c[t + 1]]);
+    for (let e = 0; e < ne; e++) if (passive[e]) v[e] = 1;
+  };
+  project(x);
+  const filt = (v: Float64Array, out: Float64Array) => {
+    for (let e = 0; e < ne; e++) {
+      if (passive[e]) {
+        out[e] = 1;
+        continue;
+      }
+      let s = 0;
+      for (const { e: f, w } of nbr[e]) s += w * v[f];
+      out[e] = s / Ws[e];
+    }
+  };
+  const xPhys = new Float64Array(ne);
+  const phys = (v: Float64Array, out: Float64Array) => (densityFilter ? filt(v, out) : out.set(v));
+  phys(x, xPhys);
   const totalV = phi0.reduce((s, v) => s + v, 0);
-  const history: number[] = [];
+  const history: number[] = [], volumeHistory: number[] = [];
   let KE: Float64Array | null = null;
   let c0 = 0, it = 0, change = 1;
   const ue = new Float64Array(24);
@@ -101,13 +197,20 @@ export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, 
     const u = solveWith(new Float64Array(ne).fill(1));
     for (let i = 0; i < F.length; i++) c0 += F[i] * u[i];
   }
-  const dc = new Float64Array(ne), dcf = new Float64Array(ne);
+  const dc = new Float64Array(ne), dcx = new Float64Array(ne), dvx = new Float64Array(ne);
+  const xn = new Float64Array(ne), xnPhys = new Float64Array(ne);
+  // MMA state
+  const x1 = new Float64Array(x), x2 = new Float64Array(x), L = new Float64Array(ne), U = new Float64Array(ne);
+  const move = 0.2;
   for (; it < maxIt; it++) {
-    const u = solveWith(x, 1e-4);
+    const u = solveWith(xPhys, 1e-4);
     let c = 0;
     for (let i = 0; i < F.length; i++) c += F[i] * u[i];
     history.push(c);
-    // element strain energy -> sensitivities
+    let vol0 = 0;
+    for (let e = 0; e < ne; e++) vol0 += xPhys[e] * phi0[e];
+    volumeHistory.push(vol0 / totalV);
+    // element strain energy -> sensitivities w.r.t. the physical densities
     for (let e = 0; e < ne; e++) {
       for (let n = 0; n < 8; n++) for (let k = 0; k < 3; k++) ue[n * 3 + k] = u[conn[e * 8 + n] * 3 + k];
       let se = 0;
@@ -116,38 +219,82 @@ export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, 
         for (let b = 0; b < 24; b++) s += KE![a * 24 + b] * ue[b];
         se += ue[a] * s;
       }
-      dc[e] = -p * (1 - xmin) * x[e] ** (p - 1) * se * phi0[e];
+      dc[e] = -p * (1 - xmin) * xPhys[e] ** (p - 1) * se * phi0[e];
     }
-    // sensitivity filter
-    for (let e = 0; e < ne; e++) {
-      let s = 0, ws = 0;
-      for (const { e: f, w } of nbr[e]) {
-        s += w * x[f] * dc[f];
-        ws += w;
-      }
-      dcf[e] = s / (Math.max(x[e], 1e-3) * ws);
-    }
-    // optimality criteria with bisection on the volume multiplier
-    let l1 = 0, l2 = 1e12;
-    const move = 0.2;
-    const xn = new Float64Array(ne);
-    while ((l2 - l1) / (l1 + l2) > 1e-4) {
-      const lm = (l1 + l2) / 2;
-      let vol = 0;
+    if (densityFilter) {
+      // chain rule through the (symmetric) density filter
       for (let e = 0; e < ne; e++) {
-        if (passive[e]) xn[e] = 1;
-        else {
-          const b = Math.sqrt(Math.max(0, -dcf[e]) / (lm * phi0[e] || 1e-30));
-          xn[e] = Math.max(0.001, Math.max(x[e] - move, Math.min(1, Math.min(x[e] + move, x[e] * b))));
-        }
-        vol += xn[e] * phi0[e];
+        let s = 0, v = 0;
+        for (const { e: f, w } of nbr[e]) if (!passive[f]) (s += (w * dc[f]) / Ws[f]), (v += (w * phi0[f]) / Ws[f]);
+        dcx[e] = s;
+        dvx[e] = Math.max(v, 1e-12);
       }
-      if (vol > vf * totalV) l1 = lm;
+    } else {
+      // heuristic sensitivity filter
+      for (let e = 0; e < ne; e++) {
+        let s = 0;
+        for (const { e: f, w } of nbr[e]) s += w * x[f] * dc[f];
+        dcx[e] = s / (Math.max(x[e], 1e-3) * Ws[e]);
+        dvx[e] = phi0[e];
+      }
+    }
+    average(dcx);
+    average(dvx);
+    if (topt.update === "mma") {
+      // asymptotes (Svanberg 1987 / 2007 defaults)
+      for (let e = 0; e < ne; e++) {
+        if (it < 2) (L[e] = x[e] - 0.5 * (1 - xmin)), (U[e] = x[e] + 0.5 * (1 - xmin));
+        else {
+          const sg = (x[e] - x1[e]) * (x1[e] - x2[e]);
+          const g = sg > 0 ? 1.2 : sg < 0 ? 0.7 : 1;
+          L[e] = x[e] - g * (x1[e] - L[e]);
+          U[e] = x[e] + g * (U[e] - x1[e]);
+          L[e] = Math.min(x[e] - 0.01 * (1 - xmin), Math.max(x[e] - 10 * (1 - xmin), L[e]));
+          U[e] = Math.max(x[e] + 0.01 * (1 - xmin), Math.min(x[e] + 10 * (1 - xmin), U[e]));
+        }
+      }
+    }
+    // primal update for a volume multiplier lm; the multiplier is found by bisection
+    const update = (lm: number) => {
+      for (let e = 0; e < ne; e++) {
+        if (passive[e]) {
+          xn[e] = 1;
+          continue;
+        }
+        const lo = Math.max(xmin, x[e] - move), hi = Math.min(1, x[e] + move);
+        if (topt.update === "mma") {
+          const df = dcx[e], dg = dvx[e] / (vf * totalV);
+          const ux = U[e] - x[e], xl = x[e] - L[e];
+          const P = ux * ux * (Math.max(df, 0) + 0.001 * Math.abs(df) + lm * dg) + 1e-9;
+          const Q = xl * xl * (Math.max(-df, 0) + 0.001 * Math.abs(df)) + 1e-9;
+          const sp = Math.sqrt(P), sq = Math.sqrt(Q);
+          const xs = (sp * L[e] + sq * U[e]) / (sp + sq);
+          const alpha = Math.max(lo, L[e] + 0.1 * xl), beta = Math.min(hi, U[e] - 0.1 * ux);
+          xn[e] = Math.min(beta, Math.max(alpha, xs));
+        } else {
+          const b = Math.sqrt(Math.max(0, -dcx[e]) / (lm * dvx[e] || 1e-30));
+          xn[e] = Math.max(lo, Math.min(hi, x[e] * b));
+        }
+      }
+      project(xn);
+      phys(xn, xnPhys);
+      let vol = 0;
+      for (let e = 0; e < ne; e++) vol += xnPhys[e] * phi0[e];
+      return vol;
+    };
+    let l1 = 0, l2 = topt.update === "mma" ? 1e9 * Math.max(c, 1) : 1e12;
+    for (let n = 0; n < 200 && (l2 - l1) / (l1 + l2) > 1e-6; n++) {
+      const lm = (l1 + l2) / 2;
+      if (update(lm) > vf * totalV) l1 = lm;
       else l2 = lm;
     }
+    update(l2);
     change = 0;
     for (let e = 0; e < ne; e++) change = Math.max(change, Math.abs(xn[e] - x[e]));
+    x2.set(x1);
+    x1.set(x);
     x.set(xn);
+    xPhys.set(xnPhys);
     if (progress) progress(it, change);
     if (change < 0.01 && it > 5) {
       it++;
@@ -156,19 +303,19 @@ export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, 
   }
   // outputs on the full grid
   const density = new Float32Array(nx * ny * nz);
-  for (let e = 0; e < ne; e++) density[(elems[e * 3 + 2] * ny + elems[e * 3 + 1]) * nx + elems[e * 3]] = x[e];
+  for (let e = 0; e < ne; e++) density[(elems[e * 3 + 2] * ny + elems[e * 3 + 1]) * nx + elems[e * 3]] = xPhys[e];
   const NX = nx + 1, NY = ny + 1, NZ = nz + 1;
   const nodal = new Float32Array(NX * NY * NZ), cnt = new Float32Array(NX * NY * NZ);
   for (let e = 0; e < ne; e++)
     for (let n = 0; n < 8; n++) {
       const node = conn[e * 8 + n];
-      nodal[node] += x[e];
+      nodal[node] += xPhys[e];
       cnt[node] += 1;
     }
   // nodes on the part boundary are averaged with the (empty) outside so the surface closes
   for (let i = 0; i < nodal.length; i++) if (cnt[i]) nodal[i] /= 8;
   let vol = 0;
-  for (let e = 0; e < ne; e++) vol += x[e] * phi0[e];
+  for (let e = 0; e < ne; e++) vol += xPhys[e] * phi0[e];
   const cFinal = history[history.length - 1] ?? c0;
   return {
     h: G.h,
@@ -178,13 +325,50 @@ export function solveTopology(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, 
     density,
     nodal,
     history,
+    volumeHistory,
     volumeFraction: vol / totalV,
     stiffnessRatio: c0 / cFinal,
     elements: ne,
     iterations: it,
     converged: change < 0.01,
-    surface: surfaceNets(nodal, [NX, NY, NZ], G.origin, G.h, 0.5),
+    surface: smoothSurface(surfaceNets(nodal, [NX, NY, NZ], G.origin, G.h, 0.5), topt.smooth ?? 4),
   };
+}
+
+/**
+ * Taubin λ/μ smoothing (no shrinkage) of an indexed triangle surface: removes the
+ * voxel staircase of the iso-surface while keeping the volume.
+ */
+export function smoothSurface(s: { positions: Float32Array; indices: Uint32Array }, passes: number): { positions: Float32Array; indices: Uint32Array } {
+  if (passes <= 0) return s;
+  const nv = s.positions.length / 3;
+  const adj: Set<number>[] = Array.from({ length: nv }, () => new Set<number>());
+  const ix = s.indices;
+  for (let t = 0; t < ix.length; t += 3)
+    for (let q = 0; q < 3; q++) {
+      const a = ix[t + q], b = ix[t + ((q + 1) % 3)];
+      adj[a].add(b);
+      adj[b].add(a);
+    }
+  let P = Float32Array.from(s.positions);
+  const step = (f: number) => {
+    const Q = new Float32Array(P.length);
+    for (let v = 0; v < nv; v++) {
+      const n = adj[v].size;
+      for (let k = 0; k < 3; k++) {
+        if (!n) {
+          Q[v * 3 + k] = P[v * 3 + k];
+          continue;
+        }
+        let m = 0;
+        for (const w of adj[v]) m += P[w * 3 + k];
+        Q[v * 3 + k] = P[v * 3 + k] + f * (m / n - P[v * 3 + k]);
+      }
+    }
+    P = Q;
+  };
+  for (let i = 0; i < passes; i++) step(0.5), step(-0.53);
+  return { positions: P, indices: s.indices };
 }
 
 /**

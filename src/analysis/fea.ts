@@ -146,6 +146,8 @@ export interface FeaResult {
   loadedNodes: number;
   /** Solid volume of the mesh (mm³). */
   volume: number;
+  /** Compliance F·u (N·mm, twice the strain energy). */
+  compliance?: number;
   /** Supported nodes (fixed faces), to skip their singular corners when looking for peaks. */
   fixedMask?: Uint8Array;
   /** Gauss-point stresses (ne × 8 × 6), when requested (buckling). */
@@ -929,8 +931,10 @@ export function solveFea(mesh: FeaMesh, bc: FeaBoundary, mat: FeaMaterial, opt: 
     minS3 = Math.min(minS3, pr[2]);
     maxDisp = Math.max(maxDisp, Math.hypot(u[n * 3], u[n * 3 + 1], u[n * 3 + 2]));
   }
+  let compliance = 0;
+  for (let i = 0; i < F.length; i++) compliance += F[i] * u[i];
   return {
-    h, origin, dims, frac, disp, stress, vm, s1, s3, used,
+    h, origin, compliance, dims, frac, disp, stress, vm, s1, s3, used,
     maxVm, maxS1, minS3, maxDisp, applied, reaction, equilibriumError,
     elements: ne, iterations: it, converged: res < tol && (!cs || cs.stats.converged), fixedNodes, loadedNodes, volume, gaussStress, fixedMask: bc.submodel ? undefined : fixed,
     ...(cs ? { contact: cs.stats } : {}),

@@ -317,7 +317,7 @@ export function setResult(app: Viewport, per: ({ colors: Float32Array; positions
 }
 
 /** Show a separate mesh (e.g. an optimised shape) instead of the bodies; null restores. */
-export function setPreviewMesh(app: Viewport, m: { positions: Float32Array; indices: Uint32Array } | null, color = "#6aa7e8") {
+export function setPreviewMesh(app: Viewport, m: { positions: Float32Array; indices: Uint32Array; colors?: Float32Array } | null, color = "#6aa7e8") {
   if (app.preview) {
     app.scene.remove(app.preview);
     app.preview.geometry.dispose();
@@ -332,8 +332,9 @@ export function setPreviewMesh(app: Viewport, m: { positions: Float32Array; indi
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
     g.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    if (m.colors) g.setAttribute("color", new THREE.BufferAttribute(m.colors, 3));
     g.computeVertexNormals();
-    app.preview = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide }));
+    app.preview = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: m.colors ? "#ffffff" : color, vertexColors: !!m.colors, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide }));
     app.scene.add(app.preview);
   }
   app.invalidate();
