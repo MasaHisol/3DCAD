@@ -4,7 +4,8 @@ import { formatNumber } from "../../core/expr";
 import { planeToWorld } from "../../core/resolve";
 import type { BoolOp, SplitFeature, RibFeature, FrameFeature, CoilFeature, EmbossFeature, ThickenFeature, SketchFeature, SkLine, SkPoint, Vec2, WorkPlaneFeature } from "../../core/types";
 import { download, h, toast } from "../../ui/dom";
-import { cutList, findSize, sectionShape, STEEL, unitMass, type SectionKind } from "../../library/steel";
+import { cutList, cutListCsv, findSize, loopArea, sectionHalf, sectionShape, STEEL, unitMass, type SectionKind } from "../../library/steel";
+import { evalWith } from "../../core/params";
 import { PropertyPanel } from "../../ui/panel";
 import type { Pick } from "../../viewer/viewport";
 import { FeatureCommand } from "../command";
@@ -118,6 +119,11 @@ export class FrameCommand extends FeatureCommand<FrameFeature> {
     sizeSel = p.select(sec, "サイズ", sizes(), f.size, (v) => this.update((x) => (x.size = v)));
     p.expr(sec, "断面の回転", this.expr(f.rotate), "deg", (e) => this.setParam(this.feature.rotate, e), f.rotate);
     p.checkbox(sec, "端部を留め継ぎ (マイター)", f.miter, (v) => this.update((x) => (x.miter = v)));
+    p.checkbox(sec, "突き合わせ (マイターなしのとき)", !!f.butt, (v) => this.update((x) => (x.butt = v)));
+    const ex = p.section("端板・ガセット");
+    p.expr(ex, "端板の厚さ (0 = なし)", f.endCap ?? "0", "mm", (e) => this.update((x) => (x.endCap = e)));
+    p.expr(ex, "ガセットの脚長 (0 = なし)", f.gusset ?? "0", "mm", (e) => this.update((x) => (x.gusset = e)));
+    p.note(ex, "端板は他の部材とつながらない端に、ガセット (厚さ 6 mm) は 2 本の部材が角度をなす角に付きます。");
     const cl = p.section("部材表 (切断リスト)");
     this.listHost = h("div", { class: "cutlist" });
     cl.appendChild(this.listHost);
@@ -142,17 +148,24 @@ export class FrameCommand extends FeatureCommand<FrameFeature> {
       const pts = new Map(s.entities.filter((e): e is SkPoint => e.type === "point").map((q) => [q.id, [q.x, q.y] as Vec2]));
       return s.entities.filter((e): e is SkLine => e.type === "line" && !e.construction && !e.ref).map((l) => ({ a: planeToWorld(s.plane, pts.get(l.p1)!), b: planeToWorld(s.plane, pts.get(l.p2)!) }));
     });
-    const area = sectionShape(f.section, z.d).area;
-    const rows = cutList(members, f.size, area, f.miter);
-    const total = rows.reduce((s, r) => s + r.mass, 0), totalL = rows.reduce((s, r) => s + r.length * r.qty, 0);
+    const shape = sectionShape(f.section, z.d);
+    const area = shape.area;
+    const v = (e: string | undefined) => {
+      try {
+        return e ? evalWith(this.app.values(), e) : 0;
+      } catch {
+        return 0;
+      }
+    };
+    const rows = cutList(members, f.size, area, f.miter, { butt: f.butt, half: sectionHalf(shape.outer), cap: v(f.endCap), capArea: loopArea(shape.outer), gusset: v(f.gusset) });
+    const total = rows.reduce((s, r) => s + r.mass, 0), totalL = rows.filter((r) => r.section === f.size).reduce((s, r) => s + r.length * r.qty, 0);
     const tbl = h("table", { class: "cutlist-table" }, h("tr", {}, h("th", {}, "断面"), h("th", {}, "長さ"), h("th", {}, "端部角度"), h("th", {}, "数量"), h("th", {}, "質量 kg")));
     for (const r of rows) tbl.appendChild(h("tr", {}, h("td", {}, r.section), h("td", {}, formatNumber(r.length, 1)), h("td", {}, r.angles.map((a) => (a ? `${a}°` : "直角")).join(" / ")), h("td", {}, String(r.qty)), h("td", {}, formatNumber(r.mass, 2))));
     this.listHost.append(
       tbl,
       h("div", { class: "cutlist-sum", "data-k": "cutlist-total" }, `合計: ${members.length} 本 / 総延長 ${formatNumber(totalL, 0)} mm / ${formatNumber(total, 2)} kg (単位質量 ${formatNumber(unitMass(area), 2)} kg/m)`),
       h("button", { class: "btn", onClick: () => {
-        const lines = ["section,length_mm,end1_deg,end2_deg,qty,mass_kg", ...rows.map((r) => [r.section, r.length, r.angles[0], r.angles[1], r.qty, r.mass.toFixed(3)].join(","))];
-        download(`${doc.name}_部材表.csv`, "\ufeff" + lines.join("\n"), "text/csv");
+        download(`${doc.name}_部材表.csv`, "\ufeff" + cutListCsv(rows), "text/csv");
       } }, "CSV 書き出し"),
     );
   }

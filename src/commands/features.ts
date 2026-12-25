@@ -5,6 +5,7 @@ import { MARKUP_COMMAND_INFO, makeMarkupCommand } from "../markup/ui";
 import type { ChamferFeature, ExtrudeFeature, Feature, FilletFeature, HoleFeature, ThreadFeature, DraftFeature, SplitFeature, RibFeature, FrameFeature, CoilFeature, EmbossFeature, WeldFeature, ThickenFeature, SheetFaceFeature, FlangeFeature, LoftFeature, PushPullFeature, SweepFeature, MirrorFeature, MoveFeature, PatternFeature, PrimitiveFeature, RevolveFeature, ShellFeature, SkPoint, WorkPlaneFeature, WorkAxisFeature, WorkPointFeature } from "../core/types";
 import { toast } from "../ui/dom";
 import { PrintCheckCommand } from "../analysis/printui";
+import { makeSpecialCommand, SPECIAL_COMMAND_INFO } from "./features/special";
 import type { Command } from "./command";
 import { makeSurfaceCommand, SURFACE_COMMAND_INFO } from "./surface";
 import type { CommandInfo, CommandRegistry } from "./features/shared";
@@ -68,6 +69,7 @@ export function buildCommands(app: App): CommandRegistry {
     "pmi-surface": { id: "pmi-surface", label: "3D 表面性状 (MBD)", icon: "pushpull" },
     "pmi-note": { id: "pmi-note", label: "3D 注記 (MBD)", icon: "edit" },
     ...SURFACE_COMMAND_INFO,
+    ...SPECIAL_COMMAND_INFO,
   };
   const make = (id: string, f: Feature | null): Command | null => {
     switch (id) {
@@ -139,10 +141,11 @@ export function buildCommands(app: App): CommandRegistry {
     if (id in MARKUP_COMMAND_INFO) return makeMarkupCommand(app, id);
     if (id in PMI_COMMANDS) return startPmiCommand(app, id);
     if (id in SURFACE_COMMAND_INFO) return makeSurfaceCommand(app, id, f);
+    if (id in SPECIAL_COMMAND_INFO) return makeSpecialCommand(app, id, f);
     return null;
   };
   const needsProfile = new Set(["extrude", "revolve", "loft", "sweep", "sheetFace", "coil"]);
-  const needsBody = new Set(["draft", "split", "rib", "thicken", "stress", "fillet", "chamfer", "shell", "hole", "move", "pushpull", "thread", "flange", "weld", "printcheck"]);
+  const needsBody = new Set(["draft", "split", "rib", "thicken", "stress", "fillet", "chamfer", "shell", "hole", "move", "pushpull", "thread", "flange", "weld", "printcheck", "directEdit", "draftcheck"]);
   return {
     get: (id) => info[id],
     run: (id) => {
