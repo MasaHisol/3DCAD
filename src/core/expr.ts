@@ -33,6 +33,9 @@ const FUNCS: Record<string, (...a: number[]) => number> = {
   ln: Math.log,
   log: Math.log10,
   exp: Math.exp,
+  /** if(cond, a, b): a when cond is non-zero (comparisons give 1 / 0). */
+  if: (c, a, b) => (c !== 0 ? a : b),
+  sign: Math.sign,
 };
 
 const CONSTS: Record<string, number> = { PI: Math.PI, pi: Math.PI, E: Math.E };
@@ -70,6 +73,16 @@ function tokenize(src: string): Tok[] {
       i = j;
       continue;
     }
+    if ((c === "<" || c === ">" || c === "=" || c === "!") && src[i + 1] === "=") {
+      out.push({ t: "op", v: c + "=" });
+      i += 2;
+      continue;
+    }
+    if (c === "<" || c === ">") {
+      out.push({ t: "op", v: c });
+      i++;
+      continue;
+    }
     if ("+-*/^(),".includes(c)) {
       out.push({ t: "op", v: c });
       i++;
@@ -91,7 +104,19 @@ export function evaluate(src: string, scope: Scope = () => undefined): number {
     return t;
   };
 
+  const CMP = ["<", ">", "<=", ">=", "==", "!="];
   const expr = (): number => {
+    let v = sum();
+    while (peek() && CMP.includes(peek().v)) {
+      const op = eat().v;
+      const r = sum();
+      const eps = 1e-9 * Math.max(1, Math.abs(v), Math.abs(r));
+      const res = op === "<" ? v < r : op === ">" ? v > r : op === "<=" ? v <= r + eps : op === ">=" ? v >= r - eps : op === "==" ? Math.abs(v - r) <= eps : Math.abs(v - r) > eps;
+      v = res ? 1 : 0;
+    }
+    return v;
+  };
+  const sum = (): number => {
     let v = term();
     while (peek() && (peek().v === "+" || peek().v === "-")) {
       const op = eat().v;

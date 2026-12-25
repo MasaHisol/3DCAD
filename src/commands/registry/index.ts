@@ -13,6 +13,7 @@ import { DRAWING2D_COMMANDS } from "./drawing2d";
 import type { MenuSpec } from "./menus";
 import { PART_COMMANDS, PART_TABS, PART_TABS_2 } from "./part";
 import { MARKUP_COMMANDS } from "./markup";
+import { PARAMETRIC_COMMANDS } from "./parametric";
 import { SKETCH_COMMANDS, SKETCH_TAB } from "./sketch";
 import type { CommandDef, CommandEnv, LayoutRef, LayoutTab } from "./types";
 import { SEARCH_COMMANDS, VIEW_COMMANDS, VIEW_TAB } from "./view";
@@ -21,7 +22,7 @@ import { VIEWER_UX_COMMANDS } from "./viewerUx";
 export type { CommandDef, CommandEnv, LayoutTab, UndoHint } from "./types";
 
 /** Every command definition. */
-export const COMMAND_DEFS: readonly CommandDef[] = [...ASSEMBLY_COMMANDS, ...PART_COMMANDS, ...SKETCH_COMMANDS, ...VIEW_COMMANDS, ...VIEWER_UX_COMMANDS, ...COMPARE_COMMANDS, ...DRAWING_COMMANDS, ...DRAWING2D_COMMANDS, ...SEARCH_COMMANDS, ...MARKUP_COMMANDS, ...HTMLVIEWER_COMMANDS];
+export const COMMAND_DEFS: readonly CommandDef[] = [...ASSEMBLY_COMMANDS, ...PART_COMMANDS, ...SKETCH_COMMANDS, ...VIEW_COMMANDS, ...VIEWER_UX_COMMANDS, ...COMPARE_COMMANDS, ...DRAWING_COMMANDS, ...DRAWING2D_COMMANDS, ...SEARCH_COMMANDS, ...MARKUP_COMMANDS, ...HTMLVIEWER_COMMANDS, ...PARAMETRIC_COMMANDS];
 
 /** The ribbon layout (tab order) as command ids. */
 export const RIBBON_LAYOUT: readonly LayoutTab[] = [ASSEMBLY_TAB, ...PART_TABS, SKETCH_TAB, ...PART_TABS_2, VIEW_TAB, DRAWING_TAB];

@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { fileArgs, isOpenable, isViewerFile, launchMode } = require("./fileRouting.cjs");
 const { registerDwgConverter } = require("./dwg.cjs");
+const { registerUserLibrary } = require("./userLibrary.cjs");
 
 const DIST = path.join(__dirname, "..", "dist");
 const MIME = {
@@ -347,6 +348,7 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     registerDwgConverter(ipcMain, dialog, BrowserWindow);
+    registerUserLibrary(app, ipcMain);
     // documents (.3dcp / .3dca): atomic write — temp file in the same folder, flush, then rename
     ipcMain.handle("save-file", async (e, { name, data, path: known }) => {
       let target = typeof known === "string" && path.isAbsolute(known) ? known : null;
