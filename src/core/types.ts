@@ -336,8 +336,51 @@ export interface FrameFeature extends FeatureBase {
   size: string;
   /** Miter the ends where two members meet. */
   miter: boolean;
+  /** Butt joints when not mitered (one member runs through, the other stops at its face). */
+  butt?: boolean;
+  /** End cap plate thickness on free ends (expression, "0" = none). */
+  endCap?: string;
+  /** Gusset leg length at corners (expression, "0" = none). */
+  gusset?: string;
   /** Rotate the section about the member axis (deg). */
   rotate: string;
+}
+
+/** Direct edit of faces (段階 6 ダイレクト編集), recorded so it rebuilds; also on imported bodies. */
+export interface DirectEditFeature extends FeatureBase {
+  type: "directEdit";
+  mode: "deleteFace" | "deleteHole" | "deleteFillet" | "offsetFace" | "moveFace";
+  faces: FaceRef[];
+  /** offsetFace: distance along the outward normal (expression). */
+  distance: string;
+  /** moveFace: translation (expressions, mm). */
+  dx: string;
+  dy: string;
+  dz: string;
+  /** moveFace: rotation (deg) about a world axis through the centre of the faces. */
+  angle: string;
+  axis: AxisRef;
+}
+
+/** Plastic part features (段階 6 樹脂部品): screw boss, snap hook, lip / groove. */
+export interface PlasticFeature extends FeatureBase {
+  type: "plastic";
+  kind: "boss" | "snap" | "lip" | "groove";
+  /** boss / snap: sketch giving the plane; the feature sits at (x, y). */
+  sketch: string;
+  x: string;
+  y: string;
+  /** lip / groove: planar rim (parting) face. */
+  faces: FaceRef[];
+  /** boss: outer Ø, hole Ø, height, hole depth / snap: length, thickness, width, hook depth / lip: width, height. */
+  a: string;
+  b: string;
+  c: string;
+  d: string;
+  /** snap: hook length (lead-in); unused otherwise. */
+  e: string;
+  /** snap: hook direction in the sketch plane (deg). */
+  angle: string;
 }
 
 /** Fillet weld bead along edges (Inventor 溶接ビード, 隅肉). */
@@ -559,7 +602,9 @@ export type Feature =
   | WorkAxisFeature
   | WorkPointFeature
   | EmbossFeature
-  | WeldFeature;
+  | WeldFeature
+  | DirectEditFeature
+  | PlasticFeature;
 
 export type FeatureType = Feature["type"];
 

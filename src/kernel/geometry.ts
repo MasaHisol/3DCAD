@@ -5,7 +5,8 @@ import * as R from "replicad";
 import type { EdgeRef, FaceRef, PlaneDef, Vec2, Vec3 } from "../core/types";
 import type { LoopSeg } from "../sketch/profiles";
 import { THREADS } from "../core/threads";
-import { frameJoints } from "../library/steel";
+import { frameJoints, sectionHalf } from "../library/steel";
+import { buttExtensions, frameAddOns, memberFrame } from "./frameExtras";
 import type {
   BodyMesh,
   EdgeInfo,
@@ -37,6 +38,8 @@ import { verifyAgainstFull } from "./verifyRebuild";
 import { copyNames, nameFromSources, nameGenericTool, nameHoleTool, nameProfileTool, namesOf, setNames, type NameSource, type NamingHints } from "./naming";
 import { projectSegments, sampleCurve } from "./hlrseg";
 import { compoundOf } from "./compound";
+import { directEdit } from "./directEdit";
+import { plasticTools } from "./plastic";
 
 type Shape = R.Shape3D;
 
@@ -884,19 +887,15 @@ async function evalShape(f: Exclude<RFeature, { type: `surf${string}` }>, st: St
       for (const h of f.holes) section = section.cut(loopDraw(h));
       const span = "r" in f.outer ? f.outer.r * 2 : Math.max(...f.outer.pts.map((p) => Math.hypot(p[0], p[1]))) * 2;
       const ext = span * 3;
-      const rot = (f.rotate * Math.PI) / 180;
       const out = bodies.slice();
+      const half = sectionHalf(f.outer);
+      const butt = !f.miter && f.butt ? buttExtensions(f.members, half) : null;
       f.members.forEach((m, i) => {
         const L = dist(m.a, m.b);
         if (L < 1e-6) return;
-        const w = normalize(sub(m.b, m.a));
-        let up = m.up;
-        if (Math.abs(dot(up, w)) > 0.99) up = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
-        const y0 = normalize(sub(up, scale(w, dot(up, w))));
-        const x0 = cross(y0, w);
-        const x = add(scale(x0, Math.cos(rot)), scale(y0, Math.sin(rot)));
+        const { w, x } = memberFrame(m, f.rotate);
         const js = f.miter ? joints[i] : [];
-        const e0 = js.some((j) => j.end === 0) ? ext : 0, e1 = js.some((j) => j.end === 1) ? ext : 0;
+        const e0 = butt ? butt[i][0] : js.some((j) => j.end === 0) ? ext : 0, e1 = butt ? butt[i][1] : js.some((j) => j.end === 1) ? ext : 0;
         let solid = section.clone().sketchOnPlane(new R.Plane(sub(m.a, scale(w, e0)), x, w)).extrude(L + e0 + e1) as Shape;
         for (const j of js) {
           const P = j.end ? m.b : m.a;
@@ -914,6 +913,7 @@ async function evalShape(f: Exclude<RFeature, { type: `surf${string}` }>, st: St
         out.push(solid);
       });
       if (out.length === bodies.length) throw new Error("フレーム部材を作成できませんでした");
+      out.push(...frameAddOns(f.members, () => loopDraw(f.outer), f.rotate, half, f.cap ?? 0, f.gusset ?? 0, butt));
       return { bodies: out, tools };
     }
     case "emboss": {
@@ -1081,6 +1081,22 @@ async function evalShape(f: Exclude<RFeature, { type: `surf${string}` }>, st: St
       const tool = fuseAll(parts);
       tools.set(f.id, { shape: tool, op: f.op });
       return { bodies: applyOp(bodies, tool, f.op), tools };
+    }
+    case "directEdit":
+    case "plastic": {
+      // 段階 6: direct edit / plastic features live in their own modules
+      const { perBody, updated } = resolveFaces(bodies, f.faces, diag);
+      if (f.faces.length) entry.refs = { faces: updated };
+      if (f.type === "directEdit") {
+        const out = bodies.slice();
+        for (const [bi, faces] of perBody) out[bi] = await directEdit(bodies[bi].clone() as Shape, faces, { mode: f.mode, distance: f.distance, move: { translate: f.translate, angle: f.angle, axis: f.axis } });
+        return { bodies: out, tools };
+      }
+      const t = plasticTools(f, [...perBody.values()][0]?.[0]);
+      let out = bodies;
+      if (t.join) (out = applyOp(out, t.join, "join")), tools.set(f.id, { shape: t.join, op: "join" });
+      if (t.cut) (out = applyOp(out, t.cut, "cut")), t.join || tools.set(f.id, { shape: t.cut, op: "cut" });
+      return { bodies: out, tools };
     }
     case "thread": {
       const { perBody, updated } = resolveFaces(bodies, [f.face], diag);

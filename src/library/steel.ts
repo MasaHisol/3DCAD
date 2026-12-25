@@ -158,23 +158,93 @@ export function miterAngle(m: { a: V3; b: V3 }, end: 0 | 1, n: { a: V3; b: V3 },
   return 90 - (between * 180) / Math.PI / 2;
 }
 
-export function cutList(members: { a: V3; b: V3 }[], section: string, area: number, miter: boolean): CutRow[] {
+export interface FrameExtras {
+  /** Butt joints (when not mitered): the lower-numbered member runs through, the other stops at its face. */
+  butt?: boolean;
+  /** Half of the section depth (butt joint set-back / run-through). */
+  half?: number;
+  /** End cap plate thickness on free ends (0 = none) and the outer section area for its mass. */
+  cap?: number;
+  capArea?: number;
+  /** Gusset leg length at corners (0 = none). */
+  gusset?: number;
+}
+
+/** Gusset plate thickness (mm). */
+export const GUSSET_T = 6;
+
+/** Butt-joint length change per member end: +half (runs through) / −half (stops) / 0. */
+export function buttDelta(members: { a: V3; b: V3 }[], half: number): [number, number][] {
   const joints = frameJoints(members);
+  return members.map((_, i) => {
+    const d: [number, number] = [0, 0];
+    for (const j of joints[i]) d[j.end] = j.other > i ? half : -half;
+    return d;
+  });
+}
+
+/** Corners for gussets: (member, end) pairs meeting another member at an angle (not in line). */
+export function gussetCorners(members: { a: V3; b: V3 }[]): { i: number; end: 0 | 1; j: number; jEnd: 0 | 1 }[] {
+  const joints = frameJoints(members);
+  const out: { i: number; end: 0 | 1; j: number; jEnd: 0 | 1 }[] = [];
+  joints.forEach((js, i) =>
+    js.forEach((jt) => {
+      if (jt.other < i) return;
+      const m = members[i], n = members[jt.other];
+      if (miterAngle(m, jt.end, n, jt.otherEnd) < 1) return;
+      if (miterAngle(m, jt.end, n, jt.otherEnd) > 89) return; // collinear
+      out.push({ i, end: jt.end, j: jt.other, jEnd: jt.otherEnd });
+    }),
+  );
+  return out;
+}
+
+export function cutList(members: { a: V3; b: V3 }[], section: string, area: number, miter: boolean, x: FrameExtras = {}): CutRow[] {
+  const joints = frameJoints(members);
+  const butt = !miter && x.butt ? buttDelta(members, x.half ?? 0) : null;
   const rows: CutRow[] = [];
+  const addRow = (sec: string, L: number, ang: [number, number], mass: number) => {
+    const row = rows.find((r) => r.section === sec && Math.abs(r.length - L) < 0.05 && [...r.angles].sort().join() === [...ang].sort().join());
+    if (row) {
+      row.qty++;
+      row.mass += mass;
+    } else rows.push({ section: sec, length: +L.toFixed(1), angles: ang, qty: 1, mass });
+  };
+  let freeEnds = 0;
   members.forEach((m, i) => {
-    const L = len(sub(m.b, m.a));
+    let L = len(sub(m.b, m.a));
+    if (butt) L += butt[i][0] + butt[i][1];
     const ang: [number, number] = [0, 0];
     if (miter)
       for (const j of joints[i]) {
         const a = miterAngle(m, j.end, members[j.other], j.otherEnd);
         if (a > 0.01) ang[j.end] = +a.toFixed(1);
       }
-    const key = (r: CutRow) => Math.abs(r.length - L) < 0.05 && [...r.angles].sort().join() === [...ang].sort().join();
-    const row = rows.find(key);
-    if (row) {
-      row.qty++;
-      row.mass += (unitMass(area) * L) / 1000;
-    } else rows.push({ section, length: +L.toFixed(1), angles: ang, qty: 1, mass: (unitMass(area) * L) / 1000 });
+    freeEnds += 2 - new Set(joints[i].map((j) => j.end)).size;
+    addRow(section, L, ang, (unitMass(area) * L) / 1000);
   });
+  if (x.cap && x.cap > 0) for (let k = 0; k < freeEnds; k++) addRow(`端板 t${x.cap}`, x.cap, [0, 0], (unitMass(x.capArea ?? area) * x.cap) / 1000);
+  if (x.gusset && x.gusset > 0) for (const _ of gussetCorners(members)) addRow(`ガセット ${x.gusset}×${x.gusset} t${GUSSET_T}`, x.gusset, [0, 0], (unitMass((x.gusset * x.gusset) / 2) * GUSSET_T) / 1000);
   return rows.sort((a, b) => b.length - a.length);
+}
+
+/** Cut list as CSV (Excel: prepend a BOM). */
+export function cutListCsv(rows: CutRow[]): string {
+  return ["section,length_mm,end1_deg,end2_deg,qty,mass_kg", ...rows.map((r) => [r.section, r.length, r.angles[0], r.angles[1], r.qty, r.mass.toFixed(3)].join(","))].join("\n");
+}
+
+/** Half depth of a section outline (largest distance of its outline from the centre). */
+export function sectionHalf(outer: Loop): number {
+  return "r" in outer ? outer.r : Math.max(...outer.pts.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1]))));
+}
+
+/** Area enclosed by a section outline (end cap plates). */
+export function loopArea(l: Loop): number {
+  if ("r" in l) return Math.PI * l.r * l.r;
+  let a = 0;
+  l.pts.forEach((p, i) => {
+    const q = l.pts[(i + 1) % l.pts.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  });
+  return Math.abs(a) / 2;
 }

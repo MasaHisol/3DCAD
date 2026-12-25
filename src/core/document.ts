@@ -23,6 +23,8 @@ export const FEATURE_LABELS: Record<FeatureType, string> = {
   coil: "コイル",
   emboss: "文字",
   weld: "溶接",
+  directEdit: "ダイレクト編集",
+  plastic: "樹脂フィーチャ",
   thicken: "厚み付け",
   sheetFace: "面",
   flange: "フランジ",

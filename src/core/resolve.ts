@@ -335,7 +335,21 @@ function resolveFeature(
       }
       if (!members.length) throw new Error("フレームのスケッチに線分がありません");
       const sec = sectionShape(f.section, size.d);
-      return { id: f.id, type: "frame", members, outer: sec.outer, holes: sec.holes, miter: f.miter, rotate: num(f, f.rotate, "回転") };
+      return { id: f.id, type: "frame", members, outer: sec.outer, holes: sec.holes, miter: f.miter, rotate: num(f, f.rotate, "回転"), butt: f.butt, cap: f.endCap ? num(f, f.endCap, "端板") : 0, gusset: f.gusset ? num(f, f.gusset, "ガセット") : 0 };
+    }
+    case "directEdit": {
+      if (!f.faces.length) throw new Error("面を選択してください");
+      const ax: Vec3 = f.axis === "X" ? [1, 0, 0] : f.axis === "Y" ? [0, 1, 0] : [0, 0, 1];
+      return { id: f.id, type: "directEdit", mode: f.mode, faces: f.faces, distance: num(f, f.distance, "距離"), translate: [num(f, f.dx, "X"), num(f, f.dy, "Y"), num(f, f.dz, "Z")], angle: num(f, f.angle, "角度"), axis: ax };
+    }
+    case "plastic": {
+      const v = { a: num(f, f.a, "寸法"), b: num(f, f.b, "寸法"), c: num(f, f.c, "寸法"), d: num(f, f.d, "寸法"), e: num(f, f.e, "寸法"), angle: num(f, f.angle, "角度") };
+      if (f.kind === "lip" || f.kind === "groove") {
+        if (!f.faces.length) throw new Error("合わせ面 (平面) を選択してください");
+        return { id: f.id, type: "plastic", kind: f.kind, pos: [0, 0], faces: f.faces, ...v };
+      }
+      const { sk } = sketchOf(f.sketch);
+      return { id: f.id, type: "plastic", kind: f.kind, plane: sk.plane, pos: [num(f, f.x, "X"), num(f, f.y, "Y")], faces: [], ...v };
     }
     case "weld": {
       if (!f.edges.length) throw new Error("溶接するエッジを選択してください");

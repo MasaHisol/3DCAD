@@ -21,6 +21,8 @@ export const FEATURE_ICONS: Record<string, string> = {
   coil: "coil",
   emboss: "emboss",
   weld: "weld",
+  directEdit: "pushpull",
+  plastic: "rib",
   thicken: "thicken",
   sheetFace: "smFace",
   flange: "flange",
