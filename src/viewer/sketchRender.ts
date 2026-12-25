@@ -3,6 +3,7 @@ import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { formatNumber } from "../core/expr";
 import type { SketchFeature, SkDimension, SkEntity, SkPoint, Vec2 } from "../core/types";
 import { measureDimension } from "../sketch/solver";
+import { curvatureComb, splinePolyline } from "../sketch/spline";
 import type { Region } from "../sketch/profiles";
 import { planeMatrix } from "./viewport";
 
@@ -24,6 +25,8 @@ export interface SketchStyle {
   issues?: Set<string>;
   /** DXF underlay segments (sketch coordinates), drawn as faint reference lines. */
   underlay?: [number, number, number, number][];
+  /** Curvature comb on splines: scale in mm per 1/mm of curvature (absent = hidden). */
+  comb?: number;
 }
 
 const C = {
@@ -37,6 +40,7 @@ const C = {
   dim: new THREE.Color("#0f5132"),
   over: new THREE.Color("#dc2626"),
   underlay: new THREE.Color("#9aa5b4"),
+  comb: new THREE.Color("#c026d3"),
 };
 
 /** Colour of an entity from its constraint status (falls back to the whole-sketch state). */
@@ -85,6 +89,12 @@ export function entityPolyline(e: SkEntity, pts: Map<string, SkPoint>): Vec2[] {
     }
     return out;
   }
+  if (e.type === "spline")
+    return splinePolyline(
+      e.pts.map((id) => pts.get(id)).filter((p): p is SkPoint => !!p).map((p) => [p.x, p.y] as Vec2),
+      24,
+      e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1],
+    );
   if (e.type === "arc") {
     const c = pts.get(e.c)!, a = pts.get(e.p1)!, b = pts.get(e.p2)!;
     const r = Math.hypot(a.x - c.x, a.y - c.y);
@@ -182,6 +192,21 @@ export class SketchRenderer {
       g.add(line);
     }
 
+    if (style.comb !== undefined) {
+      for (const e of sk.entities) {
+        if (e.type !== "spline") continue;
+        const P = e.pts.map((id) => pts.get(id)).filter((p): p is SkPoint => !!p).map((p) => [p.x, p.y] as Vec2);
+        const closed = e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1];
+        const comb = curvatureComb(P, style.comb, 12, closed);
+        const teeth = comb.teeth.flatMap(([a, b]) => [new THREE.Vector3(a[0], a[1], 0), new THREE.Vector3(b[0], b[1], 0)]);
+        const tl = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(teeth), new THREE.LineBasicMaterial({ color: C.comb, depthTest: false }));
+        const env = new THREE.Line(new THREE.BufferGeometry().setFromPoints(comb.envelope.map(([x, y]) => new THREE.Vector3(x, y, 0))), new THREE.LineBasicMaterial({ color: C.comb, depthTest: false }));
+        tl.name = env.name = "curvature-comb";
+        tl.renderOrder = env.renderOrder = 5;
+        g.add(tl, env);
+      }
+    }
+
     if (style.active) {
       // points: endpoints / centres / standalone points
       const ptsList = sk.entities.filter((e): e is SkPoint => e.type === "point");
@@ -257,6 +282,9 @@ export class SketchRenderer {
       } else if (e.type === "circle") {
         const c0 = pts.get(e.c)!;
         p = [c0.x + e.r * 0.7071, c0.y + e.r * 0.7071];
+      } else if (e.type === "spline") {
+        const q = pts.get(e.pts[Math.floor(e.pts.length / 2)])!;
+        p = [q.x, q.y];
       } else {
         const c0 = pts.get(e.c)!;
         p = [c0.x, c0.y];

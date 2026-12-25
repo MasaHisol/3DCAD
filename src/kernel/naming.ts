@@ -14,6 +14,7 @@
 //      operation role and their inherited neighbours.
 // Edges are named by the faces they separate.
 
+import { bezClosest } from "../sketch/spline";
 import * as R from "replicad";
 import type { PlaneDef, Vec2, Vec3 } from "../core/types";
 import type { LoopSeg } from "../sketch/profiles";
@@ -377,6 +378,10 @@ function segDist(p: Vec2, s: LoopSeg): { d: number; interior: boolean } {
     return { d, interior: u > 1e-4 && u < 1 - 1e-4 };
   }
   if (s.t === "circle") return { d: Math.abs(Math.hypot(p[0] - s.c[0], p[1] - s.c[1]) - s.r), interior: true };
+  if (s.t === "bezier") {
+    const r = bezClosest([s.a, s.c1, s.c2, s.b], p);
+    return { d: r.d, interior: r.t > 1e-4 && r.t < 1 - 1e-4 };
+  }
   // arc through a, m, b
   const c = circleCentre(s.a, s.m, s.b);
   if (!c) return { d: Infinity, interior: false };

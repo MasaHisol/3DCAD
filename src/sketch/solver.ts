@@ -86,7 +86,8 @@ export function buildSystem(inp: SolveInput): Sys {
       if (e.type === "point") out.add(id);
       else if (e.type === "line") out.add(e.p1).add(e.p2);
       else if (e.type === "circle") out.add(e.c).add(id);
-      else out.add(e.c).add(e.p1).add(e.p2);
+      else if (e.type === "arc") out.add(e.c).add(e.p1).add(e.p2);
+      else for (const p of e.pts) out.add(p);
     }
     return [...out];
   };
@@ -122,6 +123,8 @@ export function buildSystem(inp: SolveInput): Sys {
     const [r0, r1, r2] = c.refs;
     const e0 = ents.get(r0), e1 = ents.get(r1);
     if (!e0 || (c.refs.length > 1 && !e1)) continue;
+    // splines take part only through their points (coincident / fix / … on the through points)
+    if (c.refs.some((r) => ents.get(r)?.type === "spline")) continue;
     switch (c.type) {
       case "coincident": {
         const p = pt(r0), q = pt(r1);

@@ -3,7 +3,8 @@
 // with delete suggestions), sketch blocks and the DXF underlay commands.
 
 import type { App } from "../app";
-import type { SketchFeature } from "../core/types";
+import type { SketchFeature, SkPoint, SkSpline } from "../core/types";
+import { curvatureComb } from "./spline";
 import { h, pickFile, toast } from "../ui/dom";
 import { panel, type PanelHandle } from "../ui/kit";
 import type { ConstraintIssue, SketchAnalysis } from "./analysis";
@@ -55,6 +56,7 @@ export function analysisChanged(app: App, a: SketchAnalysis) {
     app.statusDof.title = "「拘束の状態」で削除する拘束の候補を確認できます";
   } else app.statusDof.title = "";
   if (statusPanel) renderStatus(app, a);
+  combChanged(app);
 }
 
 function deleteOwner(app: App, id: string) {
@@ -167,4 +169,64 @@ export function underlayToggle(app: App) {
 
 export function underlayRemove(app: App) {
   mutateSketch(app, "下絵を削除", (s) => delete s.underlay);
+}
+
+// ------------------------------------------------------------ curvature comb ---
+
+let combPanel: PanelHandle | null = null;
+
+/** Largest curvature over the sketch's splines (the selected ones when any are selected). */
+export function combReadout(app: App): { maxCurvature: number; minRadius: number; splines: number } {
+  const sk = sketchOf(app);
+  const sel = app.sketchEditor?.selected ?? new Set<string>();
+  const all = (sk?.entities ?? []).filter((e): e is SkSpline => e.type === "spline");
+  const list = all.some((e) => sel.has(e.id)) ? all.filter((e) => sel.has(e.id)) : all;
+  const pts = new Map((sk?.entities ?? []).filter((e): e is SkPoint => e.type === "point").map((p) => [p.id, p]));
+  let maxK = 0;
+  for (const e of list) {
+    const P = e.pts.map((id) => pts.get(id)).filter((p): p is SkPoint => !!p).map((p) => [p.x, p.y] as [number, number]);
+    maxK = Math.max(maxK, curvatureComb(P, 1, 24, e.pts.length > 3 && e.pts[0] === e.pts[e.pts.length - 1]).maxCurvature);
+  }
+  return { maxCurvature: maxK, minRadius: maxK > 1e-12 ? 1 / maxK : Infinity, splines: list.length };
+}
+
+function renderComb(app: App) {
+  const ed = app.sketchEditor;
+  if (!combPanel || !ed) return;
+  const r = combReadout(app);
+  const out = combPanel.el.querySelector(".sk-comb-readout") as HTMLElement;
+  out.dataset.kmax = String(r.maxCurvature);
+  out.textContent = r.splines
+    ? `最大曲率 ${r.maxCurvature.toFixed(4)} 1/mm (最小半径 ${Number.isFinite(r.minRadius) ? r.minRadius.toFixed(2) + " mm" : "∞"})、対象 ${r.splines} 本`
+    : "スプラインがありません";
+}
+
+export function openCombPanel(app: App) {
+  const ed = app.sketchEditor;
+  if (!ed) return;
+  ed.comb.show = true;
+  const show = h("input", { type: "checkbox", class: "sk-comb-show", checked: true }) as HTMLInputElement;
+  const scale = h("input", { type: "range", class: "sk-comb-scale", min: "10", max: "2000", step: "10", value: String(ed.comb.scale) }) as HTMLInputElement;
+  const val = h("span", { class: "sk-comb-scale-val" }, `${ed.comb.scale}`);
+  show.addEventListener("change", () => ((ed.comb.show = show.checked), ed.redraw()));
+  scale.addEventListener("input", () => {
+    ed.comb.scale = Number(scale.value);
+    val.textContent = scale.value;
+    ed.redraw();
+  });
+  const body = h(
+    "div",
+    { class: "sk-status-body" },
+    h("label", {}, show, " 曲率コームを表示"),
+    h("label", {}, "倍率 ", scale, " ", val),
+    h("div", { class: "sk-comb-readout" }),
+  );
+  combPanel = panel({ id: "sk-comb-panel", title: "曲率コーム", icon: "curvature", body, host: app.vp.el, width: 340, onClose: () => ((combPanel = null), (ed.comb.show = false), ed.redraw()) });
+  ed.redraw();
+  renderComb(app);
+}
+
+/** Refresh the readout after sketch changes (called from analysisChanged). */
+export function combChanged(app: App) {
+  if (combPanel) renderComb(app);
 }

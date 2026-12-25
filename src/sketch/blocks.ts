@@ -4,6 +4,7 @@
 // `moveBlock` applies a rigid transform, `insertBlock` copies the geometry and
 // the internal constraints as a new instance.
 
+import { entityPointIds } from "./entities";
 import type { SketchBlock, SketchFeature, SkConstraint, SkEntity, SkPoint } from "../core/types";
 
 const newId = (p: string) => `${p}${Math.random().toString(36).slice(2, 9)}`;
@@ -15,10 +16,7 @@ export function pointsOf(sk: SketchFeature, ids: Iterable<string>): Set<string> 
   for (const id of ids) {
     const e = ents.get(id);
     if (!e) continue;
-    if (e.type === "point") out.add(e.id);
-    else if (e.type === "line") out.add(e.p1).add(e.p2);
-    else if (e.type === "circle") out.add(e.c);
-    else out.add(e.c).add(e.p1).add(e.p2);
+    for (const p of entityPointIds(e)) out.add(p);
   }
   return out;
 }
@@ -90,7 +88,8 @@ export function insertBlock(sk: SketchFeature, id: string, dx: number, dy: numbe
     if (c.type === "point") (c.x += dx), (c.y += dy), delete c.fixed;
     else if (c.type === "line") (c.p1 = m(c.p1)), (c.p2 = m(c.p2));
     else if (c.type === "circle") c.c = m(c.c);
-    else (c.c = m(c.c)), (c.p1 = m(c.p1)), (c.p2 = m(c.p2));
+    else if (c.type === "arc") (c.c = m(c.c)), (c.p1 = m(c.p1)), (c.p2 = m(c.p2));
+    else c.pts = c.pts.map(m);
     copies.push(c);
   }
   sk.entities.push(...copies);

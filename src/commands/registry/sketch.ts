@@ -47,6 +47,8 @@ export const SKETCH_COMMANDS: CommandDef[] = [
   sk("polygon", "ポリゴン", "polygon", "G", "正多角形を作成します。"),
   sk("slot", "長円", "slot", undefined, "中心間距離と幅で長円 (スロット) を作成します。"),
   sk("point", "点", "point", "P", "穴の中心などに使う点を作成します。"),
+  sk("spline", "スプライン", "sweep", undefined, "クリックした点を通る滑らかな曲線を作成します (Enter / ダブルクリックで確定)。"),
+  skUi("sk-comb", "曲率コーム", "curvature", "スプラインの曲率コームを表示し、倍率と最大曲率 (最小半径) を確認します。", (m, app) => m.openCombPanel(app)),
   sk("project", "ジオメトリを投影", "project", undefined, "モデルのエッジをスケッチに投影して参照ジオメトリにします。"),
   sk("trim", "トリム", "trim", "X", "交点で区切られた曲線の一部を削除します。"),
   {
@@ -98,7 +100,7 @@ export const SKETCH_TAB: LayoutTab = {
   contextual: true,
   env: "sketch",
   panels: [
-    { title: "作成", items: ["sk-line", "sk-circle", "sk-arc", "sk-rect", { stack: ["sk-polygon", "sk-slot", "sk-point"] }, { stack: ["sk-project"] }] },
+    { title: "作成", items: ["sk-line", "sk-circle", "sk-arc", "sk-rect", { stack: ["sk-polygon", "sk-slot", "sk-point"] }, { stack: ["sk-spline"] }, { stack: ["sk-project"] }] },
     { title: "修正", items: ["sk-trim", { stack: ["sk-construction", "sk-delete"] }] },
     {
       title: "拘束",
@@ -111,7 +113,7 @@ export const SKETCH_TAB: LayoutTab = {
         { stack: ["sk-glyphs"] },
       ],
     },
-    { title: "状態・ブロック", items: ["sk-status", { stack: ["sk-block-create", "sk-block-insert", "sk-block-explode"] }, { stack: ["sk-underlay", "sk-underlay-toggle"] }] },
+    { title: "状態・ブロック", items: ["sk-status", { stack: ["sk-block-create", "sk-block-insert", "sk-block-explode"] }, { stack: ["sk-underlay", "sk-underlay-toggle", "sk-comb"] }] },
     { title: "表示", items: ["sk-slice", "sk-look"] },
     { title: "終了", items: ["sk-finish"] },
   ],

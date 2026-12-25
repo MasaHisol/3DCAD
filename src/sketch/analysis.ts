@@ -7,6 +7,7 @@
 // Works cluster by cluster (see `decompose` in solver.ts).
 
 import type { SkEntity } from "../core/types";
+import { entityPointIds } from "./entities";
 import { buildSystem, decompose, evalR, jacobian, solve, type SolveInput, type Sys } from "./solver";
 
 export type EntityStatus = "full" | "under" | "over";
@@ -129,9 +130,9 @@ export function analyzeSketch(inp: SolveInput, maxLoop = 150): SketchAnalysis {
     if (e.type === "point") d = pd(e.id);
     else if (e.type === "line") d = combined([e.p1, e.p2]);
     else if (e.type === "circle") d = combined([e.c, e.id]);
-    else d = combined([e.c, e.p1, e.p2]);
+    else d = combined(entityPointIds(e));
     if (e.type !== "point") out.entityDof.set(e.id, d);
-    const deps = e.type === "point" ? [e.id] : e.type === "line" ? [e.p1, e.p2] : e.type === "circle" ? [e.c, e.id] : [e.c, e.p1, e.p2];
+    const deps = e.type === "circle" ? [e.c, e.id] : entityPointIds(e);
     const isOver = deps.some((x) => over.has(x) && ents.has(x));
     out.status.set(e.id, isOver || !res.ok ? "over" : d === 0 ? "full" : "under");
   }

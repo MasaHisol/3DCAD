@@ -3,7 +3,9 @@
 //    redundant (red glyph / red curves, status bar) and the 「拘束の状態」 suggestion deletes it;
 //  - an upstream sketch edit cuts the corner a fillet was on: 「再構築エラーの診断」 shows the
 //    feature, the reference and the cause, and a repair candidate fixes it (and is remembered);
-//  - a markup pin stays on its face (same topology name) after the model is revised.
+//  - a markup pin stays on its face (same topology name) after the model is revised;
+//  - a spline drawn with the tool, its through point dragged, the curvature comb (scale, readout)
+//    and the closed spline profile extruded.
 //   npm run build && node scripts/e2e-sketch-stability.mjs
 import { preview } from "vite";
 import { chromium } from "playwright";
@@ -201,6 +203,75 @@ try {
   });
   check("pin stays on its face after the revision", it.name === name0 && !it.broken && Math.abs(it.x - 70) < 1e-3, JSON.stringify(it));
   check("model still rebuilds after the revision", it.errs === 0);
+
+  // ---- spline: draw with the tool, drag a through point, curvature comb, profile → extrude
+  await page.evaluate(() => window.cad.createSketch({ origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, "XY 平面"));
+  await page.waitForFunction(() => window.cad.sketchEditor);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => (window.cad.vp.setStandardView([0, 0, 1], false), window.cad.vp.fitAll(false)));
+  await page.waitForTimeout(300);
+  await page.locator('[data-cmd="sk-spline"]').first().click();
+  const sp = [[0, 30], [15, 38], [30, 32], [45, 39]];
+  for (const [u, v] of sp) await clickUV(u, v);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.cad.store.doc.features.at(-1).entities?.some((e) => e.type === "spline"));
+  const spl = await page.evaluate(() => {
+    const sk = window.cad.store.doc.features.at(-1);
+    const e = sk.entities.find((x) => x.type === "spline");
+    return e.pts.map((id) => sk.entities.find((x) => x.id === id)).map((p) => [p.x, p.y]);
+  });
+  check("spline drawn through the clicked points", spl.length === 4 && spl.every((p, i) => Math.hypot(p[0] - sp[i][0], p[1] - sp[i][1]) < 1.5), JSON.stringify(spl));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  // drag the second through point down by 5
+  const a0 = await S(spl[1][0], spl[1][1]), a1 = await S(spl[1][0], spl[1][1] - 5);
+  await page.mouse.move(a0.x, a0.y);
+  await page.mouse.down();
+  await page.mouse.move((a0.x + a1.x) / 2, (a0.y + a1.y) / 2, { steps: 4 });
+  await page.mouse.move(a1.x, a1.y, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const moved = await page.evaluate(() => {
+    const sk = window.cad.store.doc.features.at(-1);
+    const e = sk.entities.find((x) => x.type === "spline");
+    const p = sk.entities.find((x) => x.id === e.pts[1]);
+    return [p.x, p.y];
+  });
+  check("spline through point dragged", Math.abs(moved[1] - (spl[1][1] - 5)) < 1.5, JSON.stringify(moved));
+  // curvature comb
+  await page.locator('[data-cmd="sk-comb"]').first().click();
+  await page.waitForFunction(() => Number(document.querySelector("#sk-comb-panel .sk-comb-readout")?.dataset.kmax) > 0);
+  const combN = () => page.evaluate(() => { let n = 0; window.cad.sketchEditor.renderer.group.traverse((o) => o.name === "curvature-comb" && n++); return n; });
+  const tipLen = () => page.evaluate(() => { let L = 0; window.cad.sketchEditor.renderer.group.traverse((o) => { if (o.name === "curvature-comb" && o.type === "LineSegments") { const a = o.geometry.getAttribute("position"); for (let i = 0; i < a.count; i += 2) L = Math.max(L, Math.hypot(a.getX(i + 1) - a.getX(i), a.getY(i + 1) - a.getY(i))); } }); return L; });
+  check("curvature comb drawn", (await combN()) === 2);
+  const readout = await page.locator("#sk-comb-panel .sk-comb-readout").textContent();
+  check("max curvature readout", /最大曲率 [0-9.]+ 1\/mm \(最小半径 [0-9.]+ mm\)/.test(readout), readout);
+  const L1 = await tipLen();
+  await page.locator("#sk-comb-panel .sk-comb-scale").evaluate((el) => { el.value = "800"; el.dispatchEvent(new Event("input")); });
+  const L2 = await tipLen();
+  check("comb scale slider changes the teeth", L2 > L1 * 3, `${L1.toFixed(2)} → ${L2.toFixed(2)}`);
+  await page.locator("#sk-comb-panel .fp-close").click();
+  check("comb hidden when the panel closes", (await combN()) === 0);
+  // close the spline with a line and extrude it
+  await page.evaluate(() =>
+    window.cad.store.mutate("線分", (d) => {
+      const sk = d.features.at(-1);
+      const e = sk.entities.find((x) => x.type === "spline");
+      sk.entities.push({ id: "spq1", type: "point", x: 45, y: 28 }, { id: "spq2", type: "point", x: 0, y: 28 });
+      sk.entities.push({ id: "spc1", type: "line", p1: e.pts[3], p2: "spq1" }, { id: "spc2", type: "line", p1: "spq1", p2: "spq2" }, { id: "spc3", type: "line", p1: "spq2", p2: e.pts[0] });
+    }),
+  );
+  await page.keyboard.press("Control+Enter");
+  await settle();
+  const v1 = (await page.evaluate(() => window.cad.kernel.massProps())).volume;
+  await page.keyboard.press("e");
+  await settle();
+  await page.locator(".prop-panel input.expr").first().fill("5");
+  await page.waitForTimeout(400);
+  await page.keyboard.press("Enter");
+  await settle();
+  const sres = await page.evaluate(async () => ({ v: (await window.cad.kernel.massProps()).volume, errs: { ...window.cad.featureErrors }, n: window.cad.bodies.length }));
+  check("spline profile extrudes to a solid", Object.keys(sres.errs).length === 0 && sres.v > v1 + 1000, `${v1.toFixed(1)} → ${sres.v.toFixed(1)} bodies=${sres.n} ${JSON.stringify(sres.errs)}`);
 } catch (e) {
   check("run", false, e.message);
 } finally {

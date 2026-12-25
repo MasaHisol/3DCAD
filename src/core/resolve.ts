@@ -73,6 +73,7 @@ export function holeCenterPoints(sk: SketchFeature): SkPoint[] {
     if (e.type === "line") used.add(e.p1), used.add(e.p2);
     if (e.type === "circle") used.add(e.c);
     if (e.type === "arc") used.add(e.c), used.add(e.p1), used.add(e.p2);
+    if (e.type === "spline") for (const p of e.pts) used.add(p);
   }
   return sk.entities.filter((e): e is SkPoint => e.type === "point" && !used.has(e.id) && !e.fixed && !e.ref && !e.construction);
 }

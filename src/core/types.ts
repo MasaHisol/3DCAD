@@ -65,7 +65,16 @@ export interface SkArc {
   construction?: boolean;
   ref?: boolean;
 }
-export type SkEntity = SkPoint | SkLine | SkCircle | SkArc;
+/** Interpolating spline through its points (uniform Catmull-Rom = chain of cubic Béziers). */
+export interface SkSpline {
+  id: string;
+  type: "spline";
+  /** Through points (point entity ids), at least 2. */
+  pts: string[];
+  construction?: boolean;
+  ref?: boolean;
+}
+export type SkEntity = SkPoint | SkLine | SkCircle | SkArc | SkSpline;
 
 export type ConstraintType =
   | "coincident"

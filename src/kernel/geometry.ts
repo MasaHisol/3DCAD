@@ -95,7 +95,8 @@ function loopDrawing(segs: LoopSeg[]): R.Drawing {
   segs.forEach((s, i) => {
     if (s.t === "circle") return;
     const end = i === segs.length - 1 ? first.a : s.b;
-    pen = s.t === "line" ? (pen.lineTo(end) as typeof pen) : (pen.threePointsArcTo(end, s.m) as typeof pen);
+    if (s.t === "bezier") pen = pen.cubicBezierCurveTo(end, s.c1, s.c2) as typeof pen;
+    else pen = s.t === "line" ? (pen.lineTo(end) as typeof pen) : (pen.threePointsArcTo(end, s.m) as typeof pen);
   });
   return pen.close();
 }
