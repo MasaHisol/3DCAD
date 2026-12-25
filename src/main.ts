@@ -1,3 +1,4 @@
+import { jobs } from "./core/jobs";
 import "./styles.css";
 import "./ui/kit/tokens.css";
 import { App } from "./app";
@@ -36,6 +37,7 @@ try {
 }
 // handy for debugging / automation
 (window as unknown as { cad: App }).cad = app;
+(window as unknown as { jobs: typeof jobs }).jobs = jobs;
 // viewer-only mode: ?viewer=1 (the desktop app adds it when a STEP / STL … was double-clicked)
 if (viewerRequested(location.search)) app.viewer.enter();
 

@@ -233,7 +233,9 @@ export class ExtKernel {
       }
       const product = this.labelName(ref);
       const node: XNode = {
-        name: (isRef ? this.labelName(l) : "") || product,
+        // the OCC reader drops instance names ending in a non-ASCII character and keeps the
+        // NAUO id ("8") instead: fall back to the product name then
+        name: ((n) => (/^\d+$/.test(n) && product ? product : n))((isRef ? this.labelName(l) : "") || product),
         product,
         color: (isRef ? this.labelColor(ct, l) : undefined) ?? productColor(ref),
         matrix: isRef ? this.trsfMatrix(O.XCAFDoc_ShapeTool.GetLocation(l).Transformation()) : IDENTITY.slice(),

@@ -8,6 +8,7 @@
 import * as R from "replicad";
 import type { TopoDS_Edge, TopoDS_Shape } from "replicad-opencascadejs";
 import type { Vec3 } from "../core/types";
+import { compoundOf } from "./compound";
 
 export type Polyline2 = [number, number][];
 
@@ -75,7 +76,7 @@ export function hlrProject(shapes: R.AnyShape[], view: HlrView): HlrResult {
   const O = oc();
   const empty = (): HlrLines => ({ sharp: [], smooth: [], sewn: [], outline: [] });
   if (!shapes.length) return { visible: empty(), hidden: empty(), bounds: [0, 0, 0, 0] };
-  const shape = shapes.length === 1 ? shapes[0] : (R.makeCompound(shapes as never) as unknown as R.AnyShape);
+  const shape = shapes.length === 1 ? shapes[0] : (compoundOf(shapes as never) as unknown as R.AnyShape);
   const raw = shape.wrapped;
   // model size -> default deflection
   const bb = shape.boundingBox?.bounds as [Vec3, Vec3] | undefined;

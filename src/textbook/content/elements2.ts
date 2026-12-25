@@ -222,6 +222,7 @@ export const ELEMENTS2: TextChapter[] = [
 <text class="lbl" x="76" y="16">正効率 η₁</text>
 </svg>
 <p class="tb-caption">図: リード角と正効率の傾向 (概念図)。リード角が大きいほど効率は上がるが、すべりねじではセルフロックしなくなる</p>
+<p class="tb-simlink"><a href="#/sim/screw" data-sim-link="screw">▶ 機構シミュレータで「送りねじ」を動かす</a></p>
 <h2>駆動トルク</h2>
 <div class="tb-math">\\begin{gathered} T = \\dfrac{F\\cdot l}{2\\pi\\eta_1} \\\\ F = \\text{外力} + \\mu_g m g + m a \\end{gathered}</div>
 <p>μ<sub>g</sub> m g: 摩擦力、m a: 慣性力</p>

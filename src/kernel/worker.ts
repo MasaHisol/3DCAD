@@ -5,7 +5,7 @@ import wasmUrl from "replicad-opencascadejs/wasm?url";
 import { setOC } from "replicad";
 import { drawView, exportPlaced, GeometryEngine, interferences, placeShape } from "./geometry";
 import { buildRoutes, routeInterference, routeShapes } from "./route";
-import { exportIgesNative, exportStepXcaf, importStepAssembly } from "./exchange";
+import { exportIgesNative, exportStepTree, exportStepXcaf, importStepAssembly } from "./exchange";
 import { extKernel, extKernelError, extKernelIfLoaded, setExtLoader } from "./ext";
 import { hlrProject } from "./hlr";
 import { cachedViews, geomId, ViewCache } from "./viewcache";
@@ -107,7 +107,14 @@ async function handle(req: WorkerRequest): Promise<{ result: unknown; transfer: 
           parts.push({ name: "配管・配線", color: "#8a96a8", shapes: routes.map((r) => r.shape) });
           comps.push({ part: parts.length - 1, name: "配管・配線", matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
         }
-        blob = exportStepXcaf(parts, comps, req.name ?? "アセンブリ");
+        if (req.tree) {
+          // nested assembly: sub-assemblies become their own products (hierarchy kept)
+          type N = import("../assembly/nested/nested").ExportNode;
+          const conv = (n: N): import("./exchange").AsmNode => ({ name: n.name, product: n.product, matrix: n.matrix, part: n.comp !== undefined ? comps[n.comp]?.part : undefined, children: n.children.map(conv) });
+          const tree = req.tree.map(conv);
+          if (routes.length) tree.push({ name: "配管・配線", product: "配管・配線", matrix: comps[comps.length - 1].matrix, part: parts.length - 1, children: [] });
+          blob = exportStepTree(parts, tree, req.name ?? "アセンブリ");
+        } else blob = exportStepXcaf(parts, comps, req.name ?? "アセンブリ");
       } else {
         const colors = new Map(req.placements.map((p) => [p.name, p.color]));
         const items = [...placed(req.placements).map((x) => ({ ...x, color: colors.get(x.name) })), ...(req.withRoutes ? routeShapes() : [])];

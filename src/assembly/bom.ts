@@ -68,35 +68,69 @@ export function buildBom(doc: AssemblyDocument, mode: BomMode, massOf: (partId: 
     }
     return rows;
   }
-  // tree: components in order; pattern instances grouped under their pattern
+  // tree (indented BOM): components in order, grouped under their sub-assembly
+  // levels (component path) and pattern instances under their pattern
   const rows: BomRow[] = [];
+  const subRows = new Map<string, BomRow>();
   const groups = new Map<string, BomRow>();
+  const addTo = (parent: BomRow | null, r: BomRow) => {
+    if (!parent) return void rows.push(r);
+    parent.children!.push(r);
+  };
+  const nextNo = (parent: BomRow | null) => (parent ? `${parent.no}.${parent.children!.length + 1}` : String(rows.length + 1));
+  const levelOf = (path: string[] | undefined): BomRow | null => {
+    let parent: BomRow | null = null;
+    (path ?? []).forEach((name, d) => {
+      const k = path!.slice(0, d + 1).join("\u0001");
+      let g = subRows.get(k);
+      if (!g) {
+        g = { no: nextNo(parent), key: `sub:${k}`, name, partNo: name, material: "", qty: 1, compIds: [], depth: d, children: [] };
+        subRows.set(k, g);
+        addTo(parent, g);
+      }
+      parent = g;
+    });
+    return parent;
+  };
   const compRow = (cId: string, no: string, depth: number): BomRow | null => {
     const c = doc.components.find((x) => x.id === cId)!;
     const p = parts.get(c.partId);
     if (!p) return null;
     return { no, key: c.id, partId: p.id, name: c.name, partNo: partNumber(p), material: partMaterial(p), qty: 1, mass: massOf(p.id), compIds: [c.id], depth, fastener: isFastener(p) };
   };
+  const addMass = (r: BomRow, path: string[] | undefined) => {
+    (path ?? []).forEach((_, d) => {
+      const g = subRows.get(path!.slice(0, d + 1).join("\u0001"))!;
+      g.compIds.push(r.key);
+      if (r.mass !== undefined) g.mass = (g.mass ?? 0) + r.mass;
+    });
+  };
   for (const c of doc.components) {
+    const level = levelOf(c.path);
+    const depth = c.path?.length ?? 0;
     if (c.patternOf) {
       let g = groups.get(c.patternOf.pattern);
       if (!g) {
         const pat = doc.patterns?.find((x) => x.id === c.patternOf!.pattern);
-        g = { no: String(rows.length + 1), key: `pattern:${c.patternOf.pattern}`, name: pat?.name ?? "パターン", partNo: "", material: "", qty: 0, compIds: [], depth: 0, children: [] };
+        g = { no: nextNo(level), key: `pattern:${c.patternOf.pattern}`, name: pat?.name ?? "パターン", partNo: "", material: "", qty: 0, compIds: [], depth, children: [] };
         groups.set(c.patternOf.pattern, g);
-        rows.push(g);
+        addTo(level, g);
       }
-      const r = compRow(c.id, `${g.no}.${g.children!.length + 1}`, 1);
+      const r = compRow(c.id, `${g.no}.${g.children!.length + 1}`, depth + 1);
       if (r) {
         g.children!.push(r);
         g.compIds.push(c.id);
         g.qty++;
         if (r.mass !== undefined) g.mass = (g.mass ?? 0) + r.mass;
+        addMass(r, c.path);
       }
       continue;
     }
-    const r = compRow(c.id, String(rows.length + 1), 0);
-    if (r) rows.push(r);
+    const r = compRow(c.id, nextNo(level), depth);
+    if (r) {
+      addTo(level, r);
+      addMass(r, c.path);
+    }
   }
   return rows;
 }

@@ -4,6 +4,7 @@
 // The worker is supervised: if it dies (uncaught error, WebAssembly abort) or a main
 // rebuild exceeds the watchdog, it is terminated and restarted, pending calls are
 // rejected with KernelCrashError and `onRestart` lets the app rebuild its last good state.
+import { jobs, JobCancelledError, type JobPriority } from "../core/jobs";
 import type { ViewGeometry, ViewSpec, Interference, MassProps, MeasureResult, PickRef, Placement, ProjectionView, RebuildResult, RFeature, WorkerRequest, WorkerResponse } from "./protocol";
 
 /** The geometry worker died or hung; it has been restarted and holds no models. */
@@ -14,10 +15,18 @@ export class KernelCrashError extends Error {
 /** Watchdog for the main part rebuild only (other calls, e.g. big exports, may legitimately run long). */
 export const REBUILD_TIMEOUT_MS = 180_000;
 
+let instances = 0;
+
 export class KernelClient {
   private worker!: Worker;
+  /**
+   * Job pool of this worker (one long request at a time: the worker interleaves
+   * async requests, so a rebuild must not run in the middle of an export).
+   * The first client (the app's) is "kernel", assembly pool workers "kernel-2", …
+   */
+  readonly pool: string;
   /** Called after the worker was restarted (and initialised) following a crash. */
-  onRestart: ((reason: string) => void) | null = null;
+  onRestart: ((reason: string, cancelled?: boolean) => void) | null = null;
   restarts = 0;
   rebuildTimeoutMs = REBUILD_TIMEOUT_MS;
   private seq = 0;
@@ -26,6 +35,9 @@ export class KernelClient {
   private rebuildQueued: { features: RFeature[]; capture?: string; waiters: { resolve: (v: RebuildResult) => void; reject: (e: Error) => void }[] } | null = null;
 
   constructor() {
+    const n = ++instances;
+    this.pool = n === 1 ? "kernel" : `kernel-${n}`;
+    if (n > 1) jobs.configure(this.pool, { concurrency: 1, memoryMB: jobs.pool("kernel").memoryMB });
     this.spawn();
   }
 
@@ -50,9 +62,14 @@ export class KernelClient {
 
   private initialised = false;
 
+  /** A long kernel request as a job of the `kernel` pool (progress panel, cancel). */
+  job<T>(title: string, req: WorkerRequest, priority: JobPriority = "background", timeoutMs = 0, memoryMB = 0): Promise<T> {
+    return jobs.run({ title, pool: this.pool, priority, memoryMB, run: (ctx) => this.call<T>(req, timeoutMs, ctx.signal) });
+  }
+
   /** Terminate the worker, fail everything in flight and start a fresh one. */
-  restart(reason: string) {
-    this.restarts++;
+  restart(reason: string, cancelled = false) {
+    if (!cancelled) this.restarts++;
     this.worker.terminate();
     const err = new KernelCrashError(`ジオメトリ カーネルが停止したため再起動しました: ${reason}`);
     const pend = [...this.pending.values()];
@@ -61,7 +78,7 @@ export class KernelClient {
     pend.forEach((p) => p.reject(err));
     if (!this.initialised) return;
     this.call<boolean>({ kind: "init" })
-      .then(() => this.onRestart?.(reason))
+      .then(() => this.onRestart?.(reason, cancelled))
       .catch((e) => console.error("geometry worker restart failed", e));
   }
 
@@ -70,11 +87,27 @@ export class KernelClient {
     this.restart("テスト用の強制終了");
   }
 
-  private call<T>(req: WorkerRequest, timeoutMs = 0): Promise<T> {
+  /**
+   * One request. With `signal`, aborting it while the request runs terminates the
+   * worker (OpenCascade cannot be interrupted) and respawns it; the app then restores
+   * its last good state through onRestart(reason, true).
+   */
+  private call<T>(req: WorkerRequest, timeoutMs = 0, signal?: AbortSignal): Promise<T> {
     const id = ++this.seq;
     return new Promise<T>((resolve, reject) => {
       let timer = 0;
-      const done = () => timer && clearTimeout(timer);
+      const onAbort = () => {
+        if (!this.pending.has(id)) return;
+        this.pending.delete(id);
+        reject(new JobCancelledError());
+        this.restart("処理の取り消し", true);
+      };
+      if (signal?.aborted) return reject(new JobCancelledError());
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const done = () => {
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
       this.pending.set(id, { resolve: (v) => (done(), resolve(v as T)), reject: (e) => (done(), reject(e)) });
       if (timeoutMs > 0)
         timer = setTimeout(() => {
@@ -92,7 +125,7 @@ export class KernelClient {
 
   /** Rebuild of an assembly part in its own engine (not coalesced). */
   rebuildKey(key: string, features: RFeature[], timeoutMs = 0): Promise<RebuildResult> {
-    return this.call({ kind: "rebuild", features, key }, timeoutMs);
+    return this.job("部品の再構築", { kind: "rebuild", features, key }, "rebuild", timeoutMs);
   }
   /** Stop the worker for good (worker pool shrinking); pending calls fail. */
   dispose() {
@@ -106,8 +139,8 @@ export class KernelClient {
   dropEngine(key: string): Promise<boolean> {
     return this.call({ kind: "dropEngine", key });
   }
-  exportAssembly(format: "step" | "stl" | "iges", placements: Placement[], withRoutes = false, name?: string): Promise<ArrayBuffer> {
-    return this.call({ kind: "exportAssembly", format, placements, withRoutes, name });
+  exportAssembly(format: "step" | "stl" | "iges", placements: Placement[], withRoutes = false, name?: string, tree?: import("../assembly/nested/nested").ExportNode[]): Promise<ArrayBuffer> {
+    return this.job(`${format.toUpperCase()} 書き出し (アセンブリ)`, { kind: "exportAssembly", format, placements, withRoutes, name, ...(tree ? { tree } : {}) });
   }
   /** STEP assembly -> one STEP part per product and the placed instances. */
   stepAssembly(text: string): Promise<import("./exchange").StepAssembly> {
@@ -115,7 +148,7 @@ export class KernelClient {
   }
   /** Exact hidden-line removal of the part (or placed assembly) for each view. */
   hlr(views: import("./hlr").HlrView[], placements?: Placement[]): Promise<import("./hlr").HlrResult[]> {
-    return this.call({ kind: "hlr", views, placements });
+    return this.job("隠線処理", { kind: "hlr", views, placements }, "background");
   }
   /** Extended kernel state; `load` loads it now (otherwise it loads on first use). */
   extKernel(load = false): Promise<import("./protocol").ExtKernelInfo> {
@@ -171,7 +204,7 @@ export class KernelClient {
   private async runRebuild(features: RFeature[], captureBefore: string | undefined, waiters: { resolve: (v: RebuildResult) => void; reject: (e: Error) => void }[]) {
     this.rebuildRunning = true;
     try {
-      const r = await this.call<RebuildResult>({ kind: "rebuild", features, captureBefore, progressive: this.progressive }, this.rebuildTimeoutMs);
+      const r = await this.job<RebuildResult>("再構築", { kind: "rebuild", features, captureBefore, progressive: this.progressive }, "rebuild", this.rebuildTimeoutMs);
       waiters.forEach((w) => w.resolve(r));
     } catch (e) {
       waiters.forEach((w) => w.reject(e as Error));
@@ -184,7 +217,7 @@ export class KernelClient {
   }
 
   exportFile(format: "step" | "stl" | "brep" | "iges", name: string, color?: string): Promise<ArrayBuffer> {
-    return this.call({ kind: "export", format, name, color });
+    return this.job(`${format.toUpperCase()} 書き出し`, { kind: "export", format, name, color });
   }
   massProps(): Promise<MassProps> {
     return this.call({ kind: "massProps" });

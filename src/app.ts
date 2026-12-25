@@ -471,7 +471,7 @@ export class App {
   onRebuildFailed(e: Error, seq: number, gen: number, docJson: string) { return rebuild.onRebuildFailed(this, e, seq, gen, docJson); }
 
   /** The kernel worker was restarted: rebuild whatever is shown from the documents. */
-  onKernelRestart(reason: string) { return rebuild.onKernelRestart(this, reason); }
+  onKernelRestart(reason: string, cancelled = false) { return rebuild.onKernelRestart(this, reason, cancelled); }
 
   /** Tell the user what was repaired while opening a file. */
   reportRepairs(warnings: string[]) { return rebuild.reportRepairs(this, warnings); }

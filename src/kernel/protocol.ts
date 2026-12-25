@@ -313,7 +313,7 @@ export type WorkerRequest =
   /** Exact measurements of stage 2 (src/measure/kernel.ts). */
   | { kind: "measureX"; op: import("../measure/types").MeasureOp; key?: string }
   | { kind: "projection"; views: { name: string; dir: Vec3; xAxis: Vec3 }[]; key?: string; placements?: Placement[] }
-  | { kind: "exportAssembly"; format: "step" | "stl" | "iges"; placements: Placement[]; withRoutes?: boolean; name?: string }
+  | { kind: "exportAssembly"; format: "step" | "stl" | "iges"; placements: Placement[]; withRoutes?: boolean; name?: string; /** Sub-assembly tree (leaves = placement index), STEP only. */ tree?: import("../assembly/nested/nested").ExportNode[] }
   | { kind: "interference"; placements: Placement[] }
   | { kind: "dropEngine"; key: string }
   | { kind: "drawViews"; key?: string; placements?: Placement[]; views: ViewSpec[] }

@@ -1,3 +1,4 @@
+import { isCancel, jobs, workerTask } from "../core/jobs";
 import * as THREE from "three";
 import { refreshCurvature } from "../commands/surface";
 import { MATERIALS, ORIGIN_PLANES, featureSketchRefs } from "../core/document";
@@ -206,6 +207,7 @@ export function updateRefs(app: App) {
 /** A rebuild threw (kernel exception, crash or timeout): go back to the last good model. */
 export function onRebuildFailed(app: App, e: Error, seq: number, gen: number, docJson: string) {
   const crashed = e instanceof KernelCrashError;
+  const cancelled = isCancel(e);
   app.opLog.add({ kind: "error", id: "rebuild", result: e.message });
   if (seq !== app.regenSeq) return; // superseded by a newer rebuild
   if (app.lastGood && app.lastGood !== docJson && app.store.generation === gen) {
@@ -213,15 +215,26 @@ export function onRebuildFailed(app: App, e: Error, seq: number, gen: number, do
     if (app.command) app.command.cancel();
     app.store.restore(app.lastGood, "rollback");
     app.store.dirty = true;
-    toast(`${crashed ? "ジオメトリ カーネルが停止しました" : "再計算でエラーが発生しました"}。直前の正常な状態に戻しました: ${e.message}`, "error", 9000);
+    toast(cancelled ? "再構築を取り消しました。直前の正常な状態に戻しました" : `${crashed ? "ジオメトリ カーネルが停止しました" : "再計算でエラーが発生しました"}。直前の正常な状態に戻しました: ${e.message}`, cancelled ? "info" : "error", 9000);
     return;
   }
   toast(`再計算エラー: ${e.message}`, "error");
 }
 
 /** The kernel worker was restarted: rebuild whatever is shown from the documents. */
-export function onKernelRestart(app: App, reason: string) {
+export function onKernelRestart(app: App, reason: string, cancelled = false) {
   const now = Date.now();
+  if (cancelled) {
+    // a job was cancelled (worker terminated on purpose): restore what is shown, no crash count
+    app.opLog.add({ kind: "info", id: "kernel-cancel", result: reason });
+    if (app.env === "assembly" || app.asmDoc) {
+      app.asm.parts.clear();
+      void app.asm.update();
+    }
+    if (app.env === "part") app.scheduleRegen();
+    if (app.env === "drawing") void app.drawing.refresh();
+    return;
+  }
   app.crashRestarts = [...app.crashRestarts.filter((t) => now - t < 60_000), now];
   app.opLog.add({ kind: "error", id: "kernel-restart", result: reason });
   if (app.crashRestarts.length > 3) {
@@ -317,20 +330,28 @@ export async function runRules(app: App, rules: Rule[], explicit = true): Promis
     mass,
     volume,
   };
-  const w = new Worker(new URL("../rules/worker.ts", import.meta.url), { type: "module" });
   let results: { name: string; result?: RuleResult; error?: string }[];
   try {
-    results = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("ルールが 3 秒以内に終了しませんでした (無限ループ?)")), 3000);
-      w.onmessage = (e) => (clearTimeout(t), resolve(e.data));
-      w.onerror = (e) => (clearTimeout(t), reject(new Error(e.message)));
-      w.postMessage({ rules: rules.map((r) => ({ name: r.name, code: r.code })), ctx });
+    results = await jobs.run({
+      title: "ルールの実行",
+      pool: "compute",
+      priority: "interactive",
+      run: (jc) => {
+        const ac = new AbortController();
+        const t = setTimeout(() => ac.abort(), 3000);
+        jc.signal.addEventListener("abort", () => ac.abort(), { once: true });
+        const task = workerTask<{ name: string; result?: RuleResult; error?: string }[]>(
+          { ...jc, signal: ac.signal },
+          () => new Worker(new URL("../rules/worker.ts", import.meta.url), { type: "module" }),
+          (w) => w.postMessage({ rules: rules.map((r) => ({ name: r.name, code: r.code })), ctx }),
+          (data) => ({ done: data as { name: string; result?: RuleResult; error?: string }[] }),
+        );
+        return task.catch((e) => Promise.reject(ac.signal.aborted && !jc.signal.aborted ? new Error("ルールが 3 秒以内に終了しませんでした (無限ループ?)") : e)).finally(() => clearTimeout(t));
+      },
     });
   } catch (e) {
     toast((e as Error).message, "error");
     return [{ name: rules.map((r) => r.name).join(", "), error: (e as Error).message }];
-  } finally {
-    w.terminate();
   }
   const changes = results.filter((r) => r.result).map((r) => r.result!);
   const any = changes.some((c) => Object.keys(c.params).length || Object.keys(c.suppress).length || Object.keys(c.iprops).length || c.material);

@@ -17,6 +17,13 @@ import { THERMAL_MATERIALS, type BucklingResult, type ModalResult, type ThermalB
 import { FEA_MATERIALS, sampleDisp, sampleNodal, type FeaBoundary, type FeaMesh, type FeaResult, type GridLike } from "./fea";
 import type { AnalysisKind, FeaRequest } from "./worker";
 import { spawnKxHelpers } from "./par";
+import { jobs, workerTask, type JobHandle } from "../core/jobs";
+
+/** Rough solver memory (MB): ~3 kB per element (stiffness, multigrid levels, results). */
+export function feaMemoryMB(req: FeaRequest): number {
+  const n = req.opt.targetElements ?? Math.pow(req.opt.resolution ?? 40, 3) / 4;
+  return Math.round(40 + (n * 3) / 1024);
+}
 
 type Dir = "push" | "pull" | "+X" | "-X" | "+Y" | "-Y" | "+Z" | "-Z";
 const DIRS: { value: Dir; label: string }[] = [
@@ -134,7 +141,7 @@ export class StressCommand implements Command {
   private modeIndex = 0;
   private animate = true;
   private anim = 0;
-  private worker: Worker | null = null;
+  private job: JobHandle<AnyResult> | null = null;
   private out!: HTMLElement;
   private legend: HTMLElement;
   private runBtn!: HTMLButtonElement;
@@ -572,27 +579,41 @@ export class StressCommand implements Command {
     return req;
   }
 
+  /** FEA solve as a job of the `analysis` pool (cancel terminates the solver threads). */
   private solve(req: FeaRequest, status: (s: string) => void): Promise<AnyResult> {
-    this.worker?.terminate();
-    const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    this.worker = w;
-    // multi-core solver threads (only with cross-origin isolation)
-    const helpers = spawnKxHelpers();
-    if (helpers) req.ports = helpers.ports;
-    return new Promise<AnyResult>((resolve, reject) => {
-      w.onmessage = (e) => {
-        const d = e.data as { progress?: { it: number; res: number }; result?: AnyResult; error?: string };
-        if (d.progress) status(`計算中… 反復 ${d.progress.it} (残差 ${d.progress.res.toExponential(1)})`);
-        else if (d.result) resolve(d.result);
-        else reject(new Error(d.error));
-      };
-      w.onerror = (e) => reject(new Error(e.message));
-      w.postMessage(req, req.ports ?? []);
-    }).finally(() => {
-      w.terminate();
-      helpers?.stop();
-      if (this.worker === w) this.worker = null;
+    this.job?.cancel();
+    const handle = jobs.submit<AnyResult>({
+      title: `構造解析 (${this.kind})`,
+      pool: "analysis",
+      priority: "background",
+      memoryMB: feaMemoryMB(req),
+      run: (ctx) => {
+        // multi-core solver threads (only with cross-origin isolation)
+        const helpers = spawnKxHelpers();
+        if (helpers) req.ports = helpers.ports;
+        return workerTask<AnyResult>(
+          ctx,
+          () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
+          (w) => {
+            w.postMessage(req, req.ports ?? []);
+          },
+          (data) => {
+            const d = data as { progress?: { it: number; res: number }; result?: AnyResult; error?: string };
+            if (d.progress) {
+              const s = `計算中… 反復 ${d.progress.it} (残差 ${d.progress.res.toExponential(1)})`;
+              status(s);
+              ctx.progress(undefined, s);
+              return undefined;
+            }
+            return d.result ? { done: d.result } : { error: d.error ?? "解析エラー" };
+          },
+        ).finally(() => {
+          helpers?.stop();
+        });
+      },
     });
+    this.job = handle;
+    return handle.promise.finally(() => this.job === handle && (this.job = null));
   }
 
   private setBusy(b: boolean) {
@@ -1029,7 +1050,7 @@ export class StressCommand implements Command {
 
   private close() {
     this.stopAnim();
-    this.worker?.terminate();
+    this.job?.cancel();
     this.app.vp.setResult(null);
     this.app.vp.setPreviewMesh(null);
     this.app.vp.setTagged([]);
