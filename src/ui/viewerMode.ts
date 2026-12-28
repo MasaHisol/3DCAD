@@ -147,6 +147,8 @@ export class ViewerMode {
     app.ribbon.tabFilter = null;
     app.ribbon.setActive(app.env === "assembly" ? "assemble" : "model");
     document.title = "3DCAD Studio";
+    // editing needs the B-rep of a part opened from its cached display meshes
+    if (app.kernel.beforeModelCall) void app.kernel.beforeModelCall();
     app.refreshUI();
     app.preloadEditing();
     toast("編集モードに切り替えました。すべての編集機能を使えます", "ok", 3000);

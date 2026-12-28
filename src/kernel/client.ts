@@ -92,7 +92,20 @@ export class KernelClient {
    * worker (OpenCascade cannot be interrupted) and respawns it; the app then restores
    * its last good state through onRestart(reason, true).
    */
+  /**
+   * Called before every request that reads the current model (all but init / rebuild).
+   * The viewer opens a part from its cached display meshes and builds the B-rep only
+   * when something first needs it: this hook runs that deferred build.
+   */
+  beforeModelCall: (() => Promise<void>) | null = null;
+
   private call<T>(req: WorkerRequest, timeoutMs = 0, signal?: AbortSignal): Promise<T> {
+    const hook = this.beforeModelCall;
+    if (hook && req.kind !== "init" && req.kind !== "rebuild" && req.kind !== "extKernel") return hook().then(() => this.send<T>(req, timeoutMs, signal));
+    return this.send<T>(req, timeoutMs, signal);
+  }
+
+  private send<T>(req: WorkerRequest, timeoutMs = 0, signal?: AbortSignal): Promise<T> {
     const id = ++this.seq;
     return new Promise<T>((resolve, reject) => {
       let timer = 0;

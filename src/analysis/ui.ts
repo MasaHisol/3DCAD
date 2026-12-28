@@ -12,17 +12,18 @@ import { PropertyPanel } from "../ui/panel";
 import type { Pick, ToolHandler } from "../viewer/viewport";
 import type { BodyMesh } from "../kernel/protocol";
 import { trisToStl } from "../io/meshin";
-import type { TopoResult } from "./topo";
+import type { TopoOptions, TopoResult } from "./topo";
+import { topoOptionFields } from "./topoUi";
 import { THERMAL_MATERIALS, type BucklingResult, type ModalResult, type ThermalBoundary, type ThermalResult } from "./advanced";
 import { FEA_MATERIALS, sampleDisp, sampleNodal, type FeaBoundary, type FeaMesh, type FeaResult, type GridLike } from "./fea";
 import type { AnalysisKind, FeaRequest } from "./worker";
 import { spawnKxHelpers } from "./par";
 import { jobs, workerTask, type JobHandle } from "../core/jobs";
 
-/** Rough solver memory (MB): ~3 kB per element (stiffness, multigrid levels, results). */
+/** Rough solver memory (MB): ~6 kB per element (assembled stiffness, multigrid levels, results). */
 export function feaMemoryMB(req: FeaRequest): number {
   const n = req.opt.targetElements ?? Math.pow(req.opt.resolution ?? 40, 3) / 4;
-  return Math.round(40 + (n * 3) / 1024);
+  return Math.round(40 + (n * 6) / 1024);
 }
 
 type Dir = "push" | "pull" | "+X" | "-X" | "+Y" | "-Y" | "+Z" | "-Z";
@@ -75,6 +76,7 @@ const KIND_SETS: Record<AnalysisKind, SetKey[]> = {
   topology: ["fixed", "load"],
   plastic: ["fixed", "load"],
   dynamic: ["fixed", "load"],
+  adaptive: ["fixed", "load"],
 };
 
 const eqText = (e: number) => (e < 1e-5 ? "< 0.001%" : `${(e * 100).toPrecision(2)}%`);
@@ -124,6 +126,8 @@ export class StressCommand implements Command {
   /** Zoomed (sub-model) result around the stress peak. */
   private sub: { r: FeaResult; lo: number[]; hi: number[] } | null = null;
   private topoIters = 40;
+  /** Stage 7 SIMP options (update rule, filter, manufacturing constraints). */
+  private topoOpt: Omit<TopoOptions, "volFrac" | "iterations"> = { filter: "density", update: "oc" };
   private nModes = 6;
   private dynKind: "harmonic" | "transient" = "harmonic";
   private damping = "2";
@@ -299,6 +303,7 @@ export class StressCommand implements Command {
       p.expr(bc, "残す体積の割合", this.volFrac, "%", (e) => (this.volFrac = e));
       const ti = p.select(bc, "反復回数", ["20", "40", "60"].map((v) => ({ value: v, label: `${v} 回` })), String(this.topoIters), (v) => (this.topoIters = Number(v)));
       ti.dataset.k = "topoIters";
+      topoOptionFields(p, bc, this.topoOpt);
       p.note(bc, "固定面と荷重面の近くは必ず残し、指定した体積で最も剛性の高い (変形しにくい) 形状を探します。結果はメッシュとして STL 書き出し・モデルへの追加ができます。");
     }
     if (this.kind === "plastic")
@@ -323,6 +328,7 @@ export class StressCommand implements Command {
     if (this.kind === "static" || this.kind === "thermalStress") {
       this.convBtn = h("button", { class: "btn", title: "要素数を 2.5 倍にして再解析し、結果の変化からメッシュの十分さを判定します", onClick: () => void this.convergenceCheck() }, "収束確認") as HTMLButtonElement;
       btns.append(this.convBtn);
+      btns.append(h("button", { class: "btn", "data-k": "adaptive", title: "板状の部品を平面応力で解析し、誤差の大きい所を自動で細分化して収束させます", onClick: () => void import("./adaptiveUi").then((m) => m.openAdaptive(() => this.request(this.target))) }, "適応メッシュ"));
     }
     mesh.appendChild(btns);
     const rs = p.section("結果");
@@ -554,7 +560,7 @@ export class StressCommand implements Command {
     if (k === "topology") {
       req.bc = this.structural(tris, true);
       req.opt.targetElements = Math.min(target, 12000);
-      req.topo = { volFrac: evalWith(this.app.values(), this.volFrac) / 100, iterations: this.topoIters };
+      req.topo = { volFrac: evalWith(this.app.values(), this.volFrac) / 100, iterations: this.topoIters, ...this.topoOpt };
     }
     if (k === "plastic") {
       req.bc = this.structural(tris, true);

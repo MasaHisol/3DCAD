@@ -477,7 +477,7 @@ export class Viewport {
   preview: THREE.Mesh | null = null;
 
   /** Show a separate mesh (e.g. an optimised shape) instead of the bodies; null restores. */
-  setPreviewMesh(m: { positions: Float32Array; indices: Uint32Array } | null, color = "#6aa7e8") { return vpBodies.setPreviewMesh(this, m, color); }
+  setPreviewMesh(m: { positions: Float32Array; indices: Uint32Array; colors?: Float32Array } | null, color = "#6aa7e8") { return vpBodies.setPreviewMesh(this, m, color); }
 
   toolpath: THREE.Group | null = null;
 

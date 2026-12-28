@@ -28,7 +28,7 @@ import type {
   ViewSpec,
 } from "./protocol";
 import { evalSurface, isSurfaceRFeature } from "./surface";
-import { bodyMeta, exportIgesNative, exportStepXcaf, healSummary, igesToShapes, importIgesNative, importStepWithMeta, preciseProps, shapesToIges } from "./exchange";
+import { INSTANCES, bodyMeta, exportIgesNative, exportStepXcaf, healSummary, igesToShapes, importIgesNative, importStepWithMeta, preciseProps, shapesToIges } from "./exchange";
 import { readIges, writeIges } from "../io/iges";
 import { RefBrokenError, edgeFaces, resolveNamed, type BrokenRef, type RefCandidate } from "../core/naming";
 import { installFastTopology } from "./topo";
@@ -321,22 +321,45 @@ export function faceInfo(f: R.Face): FaceInfo {
       /* no axis */
     }
   }
-  if (type === "PLANE") {
-    // pick an x axis aligned with the most fitting world axis
-    const axes: Vec3[] = [
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-    ];
-    let best = axes[0], bd = 2;
-    for (const a of axes) {
-      const d = Math.abs(dot(a, normal));
-      if (d < bd) (bd = d), (best = a);
-    }
-    const xDir = normalize(sub(best, scale(normal, dot(best, normal))));
-    info.plane = { origin: center, xDir, normal };
-  }
+  if (type === "PLANE") info.plane = { origin: center, xDir: planeXDir(normal), normal };
   return info;
+}
+
+/** Sketch x axis of a planar face: the most fitting world axis, projected on the plane. */
+function planeXDir(normal: Vec3): Vec3 {
+  const axes: Vec3[] = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+  let best = axes[0], bd = 2;
+  for (const a of axes) {
+    const d = Math.abs(dot(a, normal));
+    if (d < bd) (bd = d), (best = a);
+  }
+  return normalize(sub(best, scale(normal, dot(best, normal))));
+}
+
+/** Face / edge info of a product moved by a rigid placement (same as computing it on the instance). */
+function movedInfo(m: number[]) {
+  const P = (p: Vec3): Vec3 => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+  const D = (p: Vec3): Vec3 => normalize([m[0] * p[0] + m[4] * p[1] + m[8] * p[2], m[1] * p[0] + m[5] * p[1] + m[9] * p[2], m[2] * p[0] + m[6] * p[1] + m[10] * p[2]]);
+  const axis = (a: FaceInfo["axis"]) => (a ? { ...a, origin: P(a.origin), dir: D(a.dir) } : undefined);
+  return {
+    face(f: FaceInfo): FaceInfo {
+      const center = P(f.center), normal = D(f.normal);
+      const r: FaceInfo = { center, normal, type: f.type };
+      if (f.axis) r.axis = axis(f.axis);
+      if (f.plane) r.plane = { origin: center, xDir: planeXDir(normal), normal };
+      return r;
+    },
+    edge(e: EdgeInfo): EdgeInfo {
+      const r: EdgeInfo = { ...e, mid: P(e.mid), a: P(e.a), b: P(e.b) };
+      if (e.axis) r.axis = axis(e.axis);
+      else delete r.axis;
+      return r;
+    },
+  };
 }
 
 function resolveFaces(bodies: Shape[], refs: FaceRef[], diag: number): { perBody: Map<number, R.Face[]>; updated: FaceRef[] } {
@@ -1168,12 +1191,53 @@ function meshCached(b: Shape, name: string, diag: number, quality: TessQuality =
   const key = `${diag}|${quality}|${MESH_CACHE_VERSION}`;
   const hit = c?.get(key);
   if (hit) return { ...cloneMesh(hit), name };
-  const m = meshBody(b, name, diag, quality);
+  const m = instanceMesh(b, name, diag, quality) ?? meshBody(b, name, diag, quality);
   if (!c) MESHES.set(b, (c = new Map()));
   // meshes of another model size are stale
   for (const k of c.keys()) if (!k.startsWith(diag + "|")) c.delete(k);
   c.set(key, cloneMesh(m));
   return m;
+}
+
+/**
+ * Display mesh of a placed instance from its product's mesh (one tessellation per
+ * product: a STEP assembly with 100 copies of a bolt meshes the bolt once). The
+ * triangles and edge polylines are moved by the placement; face / edge info comes
+ * from the instance itself. Null when the shape is not an instance or the topology
+ * does not line up (the caller meshes it directly).
+ */
+function instanceMesh(b: Shape, name: string, diag: number, quality: TessQuality): BodyMesh | null {
+  const inst = INSTANCES.get(b);
+  if (!inst) return null;
+  const base = meshCached(inst.proto, name, diag, quality);
+  const m = inst.matrix;
+  // a mirrored placement flips the triangle winding: mesh such an instance directly
+  const det = m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
+  if (det < 0) return null;
+  const moveP = (a: Float32Array) => {
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i], y = a[i + 1], z = a[i + 2];
+      a[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      a[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      a[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+    }
+  };
+  const moveN = (a: Float32Array) => {
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i], y = a[i + 1], z = a[i + 2];
+      a[i] = m[0] * x + m[4] * y + m[8] * z;
+      a[i + 1] = m[1] * x + m[5] * y + m[9] * z;
+      a[i + 2] = m[2] * x + m[6] * y + m[10] * z;
+    }
+  };
+  moveP(base.positions);
+  moveN(base.normals);
+  moveP(base.edgePositions);
+  const mv = movedInfo(m);
+  const lo = base.bbox[0], hi = base.bbox[1];
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => mv.face({ center: [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]], normal: [0, 0, 1], type: "" }).center);
+  const bbox: Box = [[0, 1, 2].map((i) => Math.min(...corners.map((c) => c[i]))) as Vec3, [0, 1, 2].map((i) => Math.max(...corners.map((c) => c[i]))) as Vec3] as Box;
+  return { ...base, name, bbox, faces: base.faces.map(mv.face), edges: base.edges.map(mv.edge) };
 }
 
 /** Approximate bytes of the cached display meshes of a shape. */

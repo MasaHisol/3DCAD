@@ -7,13 +7,14 @@ import { jobs } from "../core/jobs";
 import { evaluateParams } from "../core/params";
 import { prepareDocument, resolveDocument } from "../core/resolve";
 import type { PartDocument } from "../core/types";
-import type { MassProps } from "../kernel/protocol";
+import type { BodyMesh, MassProps } from "../kernel/protocol";
+import { FEA_VARIABLES, feaRequest, joinMeshes, solveStatic, usesFea, type FeaResponse, type FeaSpec } from "./feaObjective";
 import { zipStore } from "../io/zip";
 import { applyConfig, configVariant } from "./config";
 import { optimize, parseConstraint, type OptResult } from "./optimize";
 
 /** Rebuilds `doc` in the kernel engine `key` (the open model is not touched). */
-export async function rebuildVariant(app: App, doc: PartDocument, key: string): Promise<{ bodies: number; errors: Record<string, string> }> {
+export async function rebuildVariant(app: App, doc: PartDocument, key: string): Promise<{ bodies: number; errors: Record<string, string>; meshes: BodyMesh[] }> {
   const d = structuredClone(doc);
   const values = evaluateParams(d.params);
   const bad = d.params.find((p) => p.error);
@@ -21,14 +22,14 @@ export async function rebuildVariant(app: App, doc: PartDocument, key: string): 
   prepareDocument(d, values);
   const resolved = resolveDocument(d, values);
   const res = await app.kernel.rebuildKey(key, resolved.features);
-  return { bodies: res.bodies.length, errors: { ...resolved.errors, ...res.errors } };
+  return { bodies: res.bodies.length, errors: { ...resolved.errors, ...res.errors }, meshes: res.bodies };
 }
 
-export async function variantMass(app: App, doc: PartDocument, key: string): Promise<MassProps & { mass: number }> {
+export async function variantMass(app: App, doc: PartDocument, key: string): Promise<MassProps & { mass: number; meshes: BodyMesh[] }> {
   const r = await rebuildVariant(app, doc, key);
   if (!r.bodies) throw new Error(Object.values(r.errors)[0] ?? "形状がありません");
   const mp = await app.kernel.massPropsKey(key);
-  return { ...mp, mass: (mp.volume / 1000) * doc.material.density };
+  return { ...mp, mass: (mp.volume / 1000) * doc.material.density, meshes: r.meshes };
 }
 
 /** Makes configuration `index` active in the open part (one undo step). */
@@ -67,9 +68,11 @@ export interface OptSpec {
   /** "expr <= value" / "expr >= value" in the same variables. */
   constraints: string[];
   maxEval?: number;
+  /** Structural conditions for the FEA variables compliance / stress / disp (stage 7). */
+  fea?: FeaSpec;
 }
 
-export const OPT_VARIABLES = ["mass", "volume", "area", "bx", "by", "bz"];
+export const OPT_VARIABLES = ["mass", "volume", "area", "bx", "by", "bz", ...FEA_VARIABLES];
 
 export function runOptimization(app: App, spec: OptSpec, onProgress?: (evals: number, best: OptResult | null) => void, signal?: AbortSignal): Promise<OptResult> {
   const base = structuredClone(app.store.doc);
@@ -80,6 +83,8 @@ export function runOptimization(app: App, spec: OptSpec, onProgress?: (evals: nu
     return { ...v, x0: Math.min(v.hi, Math.max(v.lo, values0.get(v.name) ?? (v.lo + v.hi) / 2)) };
   });
   const key = "optimize";
+  const needFea = usesFea([spec.objective, ...spec.constraints]);
+  if (needFea && !spec.fea) throw new Error("compliance / stress / disp を使うには解析条件 (固定面・荷重面・荷重) を指定してください");
   return jobs.run({
     title: "寸法の最適化",
     pool: "compute",
@@ -94,7 +99,10 @@ export function runOptimization(app: App, spec: OptSpec, onProgress?: (evals: nu
             for (const p of d.params) if (p.name in x) p.expr = String(x[p.name]);
             const mp = await variantMass(app, d, key);
             const vals = evaluateParams(d.params);
+            let fr: FeaResponse | null = null;
+            if (needFea && spec.fea) fr = await solveStatic(feaRequest(joinMeshes(mp.meshes), spec.fea), ctx.signal);
             const scope = (n: string) => {
+              if (fr && n in fr) return fr[n as keyof FeaResponse];
               const m: Record<string, number> = { mass: mp.mass, volume: mp.volume, area: mp.area, bx: mp.bbox[1][0] - mp.bbox[0][0], by: mp.bbox[1][1] - mp.bbox[0][1], bz: mp.bbox[1][2] - mp.bbox[0][2] };
               return n in m ? m[n] : vals.get(n);
             };

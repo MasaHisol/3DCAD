@@ -9,6 +9,8 @@
 // Without cross-origin isolation (or in tests) no pool exists and the
 // solver keeps its single-threaded loop.
 
+import { bcsrRange, type Bcsr } from "./bcsr";
+
 export interface KxJob {
   id: number;
   ne: number;
@@ -17,8 +19,14 @@ export interface KxJob {
   phi: Float64Array;
   KE: Float64Array;
   x: Float64Array;
-  /** One output slice of n3 per helper. */
+  /** One output slice of n3 per helper (element jobs) or one shared output (block-CSR jobs). */
   y: Float64Array;
+  /** Block-CSR job (bcsr.ts): helpers compute disjoint row ranges. */
+  rowPtr?: Int32Array;
+  col?: Int32Array;
+  val?: Float64Array;
+  /** Row ranges per thread (helpers 0..T-1, then the caller), balanced by non-zeros. */
+  splits?: Int32Array;
 }
 
 interface Helper {
@@ -80,6 +88,31 @@ export class KxPool {
     return job;
   }
 
+  /** Shared copy of an assembled block-CSR matrix (rows split over the threads). */
+  jobBcsr(A: Bcsr): KxJob | null {
+    if (this.broken) return null;
+    const share = <T extends Int32Array | Float64Array>(src: T, C: { new (b: SharedArrayBuffer): T; BYTES_PER_ELEMENT: number }) => {
+      const t = new C(new SharedArrayBuffer(src.length * C.BYTES_PER_ELEMENT));
+      t.set(src);
+      return t;
+    };
+    const n3 = A.n * 3, T = this.helpers.length;
+    const splits = new Int32Array(T + 2);
+    const nnz = A.rowPtr[A.n];
+    for (let t = 1, r = 0; t <= T; t++) {
+      while (r < A.n && A.rowPtr[r] < (nnz * t) / (T + 1)) r++;
+      splits[t] = r;
+    }
+    splits[T + 1] = A.n;
+    return {
+      splits,
+      id: ++this.seq, ne: A.n, n3,
+      conn: new Int32Array(0), phi: new Float64Array(0), KE: new Float64Array(0),
+      x: new Float64Array(new SharedArrayBuffer(n3 * 8)), y: new Float64Array(new SharedArrayBuffer(n3 * 8)),
+      rowPtr: share(A.rowPtr, Int32Array), col: share(A.col, Int32Array), val: share(A.val instanceof Float64Array ? A.val : Float64Array.from(A.val), Float64Array),
+    };
+  }
+
   /** y = K x over all elements (no masking). */
   kx(job: KxJob, x: Float64Array, y: Float64Array) {
     const T = this.helpers.length, { ne, n3 } = job;
@@ -91,9 +124,13 @@ export class KxPool {
     job.x.set(x);
     Atomics.store(this.ctrl, 0, 0);
     const chunk = Math.ceil(ne / (T + 1));
-    for (let t = 0; t < T; t++) this.helpers[t].port.postMessage({ type: "run", id: job.id, slot: t, e0: t * chunk, e1: Math.min(ne, (t + 1) * chunk) });
-    y.fill(0);
-    kxRange(job.conn, job.phi, job.KE, x, y, 0, T * chunk, ne);
+    const sp = job.splits;
+    for (let t = 0; t < T; t++) this.helpers[t].port.postMessage({ type: "run", id: job.id, slot: t, e0: sp ? sp[t] : t * chunk, e1: sp ? sp[t + 1] : Math.min(ne, (t + 1) * chunk) });
+    if (job.rowPtr) bcsrRange(job as Required<KxJob>, x, job.y, sp![T], ne);
+    else {
+      y.fill(0);
+      kxRange(job.conn, job.phi, job.KE, x, y, 0, T * chunk, ne);
+    }
     // wait for the helpers (bounded, so a lost helper cannot hang the analysis)
     const t0 = Date.now();
     for (;;) {
@@ -104,6 +141,10 @@ export class KxPool {
         this.broken = true;
         throw new Error("並列計算の補助スレッドが応答しません (もう一度実行すると 1 スレッドで計算します)");
       }
+    }
+    if (job.rowPtr) {
+      y.set(job.y);
+      return;
     }
     for (let t = 0; t < T; t++) {
       const off = t * n3;

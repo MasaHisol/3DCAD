@@ -5,6 +5,7 @@ import { isCancel } from "../core/jobs";
 import { evaluateParams } from "../core/params";
 import { h, iconEl, modal, toast } from "../ui/dom";
 import type { OptResult } from "./optimize";
+import { feaFields } from "./optimizeFeaUi";
 import { applyOptResult, OPT_VARIABLES, runOptimization, type OptSpec } from "./service";
 
 let lastSpec: Partial<OptSpec> = {};
@@ -27,7 +28,7 @@ export function openOptimizer(app: App) {
     vt.appendChild(h("tr", {}, h("td", {}, on), h("td", {}, p.name), h("td", {}, formatNumber(v)), h("td", {}, lo), h("td", {}, hi)));
   }
   const objSel = h("select", { class: "field-input opt-objsel" }) as HTMLSelectElement;
-  for (const [v, l] of [["mass", "質量 (g)"], ["volume", "体積 (mm³)"], ["area", "表面積 (mm²)"], ["bx", "外形 X (mm)"], ["by", "外形 Y (mm)"], ["bz", "外形 Z (mm)"], ["custom", "式を入力"]]) objSel.appendChild(h("option", { value: v }, l));
+  for (const [v, l] of [["mass", "質量 (g)"], ["volume", "体積 (mm³)"], ["area", "表面積 (mm²)"], ["bx", "外形 X (mm)"], ["by", "外形 Y (mm)"], ["bz", "外形 Z (mm)"], ["compliance", "コンプライアンス (N·mm, 解析)"], ["stress", "最大ミーゼス応力 (MPa, 解析)"], ["disp", "最大変位 (mm, 解析)"], ["custom", "式を入力"]]) objSel.appendChild(h("option", { value: v }, l));
   const objExpr = h("input", { class: "field-input opt-obj", placeholder: "例: mass + 0.1 * bx" }) as HTMLInputElement;
   const sense = h("select", { class: "field-input opt-sense" }, h("option", { value: "min" }, "最小化"), h("option", { value: "max" }, "最大化")) as HTMLSelectElement;
   const initObj = lastSpec.objective ?? "mass";
@@ -36,6 +37,7 @@ export function openOptimizer(app: App) {
   sense.value = lastSpec.maximize ? "max" : "min";
   const cons = h("textarea", { class: "field-input opt-cons", rows: 3, placeholder: "例: mass <= 500\nW * T^3 >= 64000" }) as HTMLTextAreaElement;
   cons.value = (lastSpec.constraints ?? []).join("\n");
+  const fea = feaFields(lastSpec.fea);
   const maxEval = h("input", { class: "field-input opt-max", type: "number", value: String(lastSpec.maxEval ?? 300) }) as HTMLInputElement;
   const bar = h("progress", { class: "opt-progress", max: 1, value: 0 }) as HTMLProgressElement;
   const out = h("div", { class: "opt-out muted" }, "");
@@ -48,7 +50,7 @@ export function openOptimizer(app: App) {
   const spec = (): OptSpec => {
     const vars = [...chosen].filter(([, c]) => c.on.checked).map(([name, c]) => ({ name, lo: Number(c.lo.value), hi: Number(c.hi.value) }));
     if (!vars.length) throw new Error("設計変数を 1 つ以上選んでください");
-    return { vars, objective: objSel.value === "custom" ? objExpr.value.trim() || "mass" : objSel.value, maximize: sense.value === "max", constraints: cons.value.split(/\r?\n/).filter((s) => s.trim()), maxEval: Math.max(10, Number(maxEval.value) || 300) };
+    return { vars, objective: objSel.value === "custom" ? objExpr.value.trim() || "mass" : objSel.value, maximize: sense.value === "max", constraints: cons.value.split(/\r?\n/).filter((s) => s.trim()), maxEval: Math.max(10, Number(maxEval.value) || 300), fea: fea.spec() };
   };
   const run = async () => {
     let s: OptSpec;
@@ -79,10 +81,11 @@ export function openOptimizer(app: App) {
     body: h(
       "div",
       { class: "opt-dlg" },
-      h("p", { class: "muted" }, "パラメータを設計変数にし、目的 (質量・体積・外形寸法・任意の式) を最小化 / 最大化します。制約は「式 <= 値」「式 >= 値」で 1 行に 1 つ書きます。計算は Nelder-Mead と拡張ラグランジュ法 (NLopt の MIT ライセンスの手法と同じ方式) で行い、試すたびにモデルを再計算します。"),
+      h("p", { class: "muted" }, "パラメータを設計変数にし、目的 (質量・体積・外形寸法・応力解析の結果・任意の式) を最小化 / 最大化します。制約は「式 <= 値」「式 >= 値」で 1 行に 1 つ書きます。計算は Nelder-Mead と拡張ラグランジュ法 (NLopt の MIT ライセンスの手法と同じ方式) で行い、試すたびにモデルを再計算します。"),
       h("div", { class: "fam-wrap" }, vt),
       h("label", { class: "field" }, h("span", { class: "field-label" }, "目的"), h("span", { class: "field-ctl" }, sense, objSel, objExpr)),
       h("label", { class: "field" }, h("span", { class: "field-label" }, "制約"), h("span", { class: "field-ctl" }, cons)),
+      fea.el,
       h("label", { class: "field" }, h("span", { class: "field-label" }, "評価回数の上限"), h("span", { class: "field-ctl" }, maxEval)),
       h(
         "div",

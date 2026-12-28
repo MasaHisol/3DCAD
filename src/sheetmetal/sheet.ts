@@ -142,7 +142,9 @@ export interface FlatPattern {
   /** Closed outlines (sketch-plane coordinates of the base face). */
   outlines: Vec2[][];
   /** Bend centre lines with their angle (deg) and direction. */
-  bends: { a: Vec2; b: Vec2; angle: number; up: boolean }[];
+  bends: { a: Vec2; b: Vec2; angle: number; up: boolean; ba?: number; leg?: number; edge?: SheetEdge }[];
+  /** outlines[1 .. holeCount] are the base face holes; flange rectangles follow. */
+  holeCount?: number;
   bounds: [number, number, number, number];
   area: number;
 }
@@ -167,7 +169,7 @@ export function flatPattern(input: FlatInput, s: SheetStyle): FlatPattern {
     const { a, b, out } = f.edge;
     const o = (p: Vec2, k: number): Vec2 => [p[0] + out[0] * k, p[1] + out[1] * k];
     outlines.push([a, b, o(b, total), o(a, total)]);
-    bends.push({ a: o(a, ba / 2), b: o(b, ba / 2), angle: f.angle, up: !f.down });
+    bends.push({ a: o(a, ba / 2), b: o(b, ba / 2), angle: f.angle, up: !f.down, ba, leg: f.length, edge: f.edge });
     area += Math.hypot(b[0] - a[0], b[1] - a[1]) * total;
   }
   const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -178,7 +180,7 @@ export function flatPattern(input: FlatInput, s: SheetStyle): FlatPattern {
       bounds[2] = Math.max(bounds[2], p[0]);
       bounds[3] = Math.max(bounds[3], p[1]);
     }
-  return { outlines, bends, bounds, area };
+  return { outlines, bends, holeCount: input.holePolys.length, bounds, area };
 }
 
 function polyArea(p: Vec2[]): number {

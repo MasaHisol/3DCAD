@@ -27,6 +27,7 @@ type LazyCtor = new (app: App) => Command;
 export const LAZY_COMMANDS: Record<string, () => Promise<LazyCtor>> = {
   stress: () => import("../../analysis/ui").then((m) => m.StressCommand),
   cam: () => import("../../cam/camUi").then((m) => m.CamCommand),
+  cam3d: () => import("../../cam/mill/ui").then((m) => m.Mill3dCommand),
 };
 
 const lazyLoaded: Record<string, LazyCtor> = {};

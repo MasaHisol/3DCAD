@@ -217,6 +217,8 @@ export function mount(app: App, root: HTMLElement) {
       // fetch the code-split analysis / CAM modules while the user starts modelling
       // (not in the viewer mode: they are fetched when switching to the editing mode)
       if (!app.viewer.active) setTimeout(() => app.preloadEditing(), 1500);
+      // viewer: STEP / IGES read through the extended kernel; load it while the user picks a file
+      else setTimeout(() => void app.kernel.extKernel(true).catch(() => {}), 800);
     })
     .catch((e) => toast(`ジオメトリ カーネルの初期化に失敗しました: ${e.message}`, "error", 10000));
   app.kernel.onRestart = (reason, cancelled) => app.onKernelRestart(reason, cancelled);

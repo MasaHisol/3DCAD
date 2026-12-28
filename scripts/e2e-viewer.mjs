@@ -139,10 +139,29 @@ try {
   await page.keyboard.press("Escape");
 
   // ---------------------------------------------------------------- menu toggle + large assembly ---
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => window.cad.save())]);
+  const part3dcp = readFileSync(await dl.path()).toString("base64");
   await page.evaluate(() => (window.cad.store.dirty = false));
   await page.keyboard.press("Control+Shift+V");
   await page.waitForTimeout(300);
   check("Ctrl+Shift+V toggles the viewer mode", await page.evaluate(() => document.documentElement.classList.contains("viewer-mode")));
+
+  // a saved part opens from its cached display meshes: no kernel rebuild until something needs the B-rep
+  const lazy = await page.evaluate(async (b64) => {
+    const cad = window.cad, k = cad.kernel;
+    const kinds = [];
+    const orig = k.send.bind(k);
+    k.send = (req, ...a) => (kinds.push(req.kind), orig(req, ...a));
+    await cad.viewer.open(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], "lazy.3dcp"));
+    await new Promise((r) => setTimeout(r, 2500));
+    const before = { rebuilds: kinds.filter((x) => x === "rebuild").length, bodies: cad.bodies.length, preview: cad.cachedPreview };
+    const props = await k.massProps();
+    const after = { rebuilds: kinds.filter((x) => x === "rebuild").length, preview: cad.cachedPreview };
+    k.send = orig;
+    return { before, after, volume: props?.volume ?? props?.[0]?.volume ?? null };
+  }, part3dcp);
+  check("viewer: a saved part is shown from its cache without a rebuild", lazy.before.rebuilds === 0 && lazy.before.bodies === 3 && lazy.before.preview, JSON.stringify(lazy));
+  check("viewer: the B-rep is built on the first kernel request (mass properties)", lazy.after.rebuilds === 1 && !lazy.after.preview && lazy.volume !== 0, JSON.stringify(lazy));
   const asmJson = await page.evaluate(async () => {
     const cad = window.cad;
     cad.loadSampleAssembly();

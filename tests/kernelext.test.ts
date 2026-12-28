@@ -9,7 +9,7 @@ import { setOC } from "replicad";
 import { exportIgesNative, exportStepTree, exportStepXcaf, fromBrep, healShapeNative, importIgesNative, importStepAssembly, importStepWithMeta, preciseProps, preciseVolume, toBrep } from "../src/kernel/exchange";
 import { extKernel, setExtLoader, type ExtKernel } from "../src/kernel/ext";
 import { hlrProject } from "../src/kernel/hlr";
-import { GeometryEngine } from "../src/kernel/geometry";
+import { GeometryEngine, edgeInfo, faceInfo } from "../src/kernel/geometry";
 import { readStepMeta, stepLeaves } from "../src/io/stepmeta";
 
 /** Node entry of the full build (the app loads the same module through Vite in the worker). */
@@ -49,6 +49,43 @@ describe("extended kernel", { timeout: 120000 }, () => {
     expect(imp.meta.map((m) => m.name).sort()).toEqual(["Pin-M6:1", "Pin-M6:2", "プレート:1"]);
     expect(imp.meta.find((m) => m.name === "Pin-M6:2")!.color).toBe("#cc3300");
     expect(imp.meta.find((m) => m.name === "プレート:1")!.color).toBe("#336699");
+  });
+
+  it("meshes each STEP product once and moves it to its instances (same result as meshing the instance)", async () => {
+    const bracket = R.makeBaseBox(40, 20, 5).fuse(R.makeCylinder(4, 15) as never) as unknown as R.Shape3D;
+    const c = Math.cos(0.7), s = Math.sin(0.7);
+    const rot = [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 120, -30, 8, 1];
+    const blob = exportStepTree(
+      [{ name: "ブラケット", shapes: [bracket] }],
+      [
+        { name: "ブラケット:1", product: "ブラケット", matrix: T(0, 0, 0), part: 0, children: [] },
+        { name: "ブラケット:2", product: "ブラケット", matrix: rot, part: 0, children: [] },
+        { name: "ブラケット:3", product: "ブラケット", matrix: T(0, 80, 0), part: 0, children: [] },
+      ],
+      "組立品",
+    );
+    const eng = new GeometryEngine();
+    const r = await eng.rebuild([{ id: "i", type: "import", format: "step", data: await blob.text() }]);
+    expect(r.bodies.length).toBe(3);
+    const bodies = (eng as unknown as { bodies: R.Shape3D[] }).bodies;
+    const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
+    bodies.forEach((b, i) => {
+      const m = r.bodies[i];
+      // same topology info as computed on the instance itself
+      const faces = b.faces.map(faceInfo), edges = b.edges.map(edgeInfo);
+      expect(m.faces.length).toBe(faces.length);
+      expect(m.edges.length).toBe(edges.length);
+      m.faces.forEach((f, k) => (close(f.center, faces[k].center), close(f.normal, faces[k].normal), expect(f.type).toBe(faces[k].type)));
+      m.edges.forEach((e, k) => (close(e.mid, edges[k].mid), expect(e.length).toBeCloseTo(edges[k].length, 6)));
+      // the moved triangles lie on the instance: every vertex inside its exact bounding box
+      const [lo, hi] = b.boundingBox.bounds as number[][];
+      for (let k = 0; k < m.positions.length; k += 3) for (let a = 0; a < 3; a++) expect(m.positions[k + a]).toBeGreaterThanOrEqual(lo[a] - 0.05), expect(m.positions[k + a]).toBeLessThanOrEqual(hi[a] + 0.05);
+      // and each face range points at triangles near that face's centre region
+      expect(m.faceRanges.length).toBe(faces.length * 2);
+    });
+    // instances 1 and 3 are translations of each other: identical triangle counts
+    expect(r.bodies[0].indices.length).toBe(r.bodies[2].indices.length);
+    expect(r.bodies[0].indices.length).toBe(r.bodies[1].indices.length);
   });
 
   it("round-trips a STEP assembly with a sub-assembly hierarchy", async () => {

@@ -345,6 +345,9 @@ export const DXF_LAYERS: [string, number, string][] = [
   ["OUTER", 7, "CONTINUOUS"],
   ["BEND_UP", 1, "CENTER"],
   ["BEND_DOWN", 5, "HIDDEN"],
+  ["INNER", 4, "CONTINUOUS"], // 板金: 穴・内側の切り抜き
+  ["BEND_NOTE", 2, "CONTINUOUS"], // 板金: 曲げの注記 (方向・角度・半径)
+  ["SHEET", 8, "CONTINUOUS"], // 板取り: 定尺板の外形
 ];
 
 export class DxfWriter {

@@ -108,6 +108,7 @@ export async function openNative(app: App, f: File): Promise<OpenResult> {
       app.vp.setMaterialColor(doc.material.color);
       app.vp.fitAll(false);
       app.cachedPreview = true;
+      app.cachedPreviewGen = app.store.generation;
     }
   }
   app.lastOpen = { version: r.version, ms: performance.now() - t0, cachedMeshes: r.meshes.length, problems: r.problems, ...(r.thumbnail ? { thumbnail: r.thumbnail } : {}) };
