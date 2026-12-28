@@ -26,7 +26,20 @@ const settle = async () => {
 };
 const S = (u, v) => page.evaluate(([u, v]) => window.cad.sketchToScreen(u, v), [u, v]);
 // wait until the sketch editor is open and maps sketch coordinates to the screen
-const sketchReady = () => page.waitForFunction(() => window.cad.sketchToScreen(0, 0) !== null, null, { timeout: 60000 });
+// the sketch is ready once the camera has settled on it: clicks map to sketch coordinates only then
+const sketchReady = () =>
+  page.waitForFunction(
+    () => {
+      const a = window.cad.sketchToScreen(0, 0), b = window.cad.sketchToScreen(100, 0);
+      const key = a && b ? [a.x, a.y, b.x, b.y].map((v) => v.toFixed(1)).join() : null;
+      const w = window;
+      const stable = key !== null && key === w.__sketchKey && (w.__sketchStable = (w.__sketchStable ?? 0) + 1) >= 3;
+      if (key !== w.__sketchKey) (w.__sketchKey = key), (w.__sketchStable = 0);
+      return stable;
+    },
+    null,
+    { timeout: 60000, polling: 100 },
+  );
 const clickUV = async (u, v) => {
   const p = await S(u, v);
   await page.mouse.click(p.x, p.y);

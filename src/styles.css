@@ -3481,39 +3481,6 @@ kbd {
   gap: 5px;
   padding: 3px 8px;
   border: 1px solid transparent;
-/* 全文検索 (src/search/appPane.ts) */
-.sr-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 6px 0;
-}
-.sr-filter {
-  padding: 2px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: none;
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.sr-filter.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.sr-stat {
-  font-size: 12px;
-  opacity: 0.7;
-  margin-bottom: 4px;
-}
-.sr-hit {
-  display: block;
-  width: 100%;
-  text-align: left;
-  margin: 4px 0;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
   border-radius: 6px;
   background: none;
   color: inherit;
@@ -3608,6 +3575,45 @@ kbd {
   padding: 1px 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
+}
+/* 全文検索 (src/search/appPane.ts) */
+.sr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+.sr-filter {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sr-filter.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.sr-stat {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+.sr-hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
 .sr-hit:hover {
   border-color: var(--accent);
 }
