@@ -7,6 +7,7 @@ import { figure } from "./figures";
 import { searchHelp } from "./search";
 import { TEXTBOOK_TITLES, openTextbook } from "../learn/textbookLink";
 import { startLessonById } from "../learn/lazy";
+import { fullTextSection } from "./fullText";
 
 const byId = new Map(HELP_PAGES.map((p) => [p.id, p]));
 
@@ -49,6 +50,7 @@ export function showHelp(app: App, id: string | null) {
       for (const p of ps)
         list.appendChild(h("button", { class: "help-item" + (p.id === current ? " on" : ""), "data-help": p.id, onClick: () => show(p.id) }, p.title));
     }
+    if (q) list.appendChild(fullTextSection(app, q, close));
   };
 
   const link = (text: string, fn: () => void, cls = "help-link") => h("button", { class: cls, onClick: fn }, text);
