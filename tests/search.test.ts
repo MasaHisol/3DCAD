@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { normalize, normalizeWithMap, tokenize } from "../src/search/normalize";
 import { SearchIndex, highlight, htmlToText } from "../src/search/engine";
 import { buildCorpus } from "../src/search/corpus";
+import { rawSources } from "../src/search/sources";
 import { splitTerm, termKeys, termRegex } from "../src/search/glossary";
 import { CORE_TERMS } from "../src/search/glossaryData";
 import { FORMULAS, evalFormula, fmtNum } from "../src/search/formulas";
@@ -51,7 +52,7 @@ describe("ranking", () => {
 });
 
 describe("full corpus", () => {
-  const c = buildCorpus();
+  const c = buildCorpus(rawSources());
   const top = (q: string, type?: "textbook" | "help" | "lesson") => c.index.search(q, { types: type ? [type] : undefined, limit: 5 }).map((h) => h.doc.id);
   it(
     "returns the expected article for sample queries",

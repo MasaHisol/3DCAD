@@ -1,8 +1,7 @@
 // 検索の対象 (座学テキスト・レッスン・演習・ヘルプ・用語・公式) を集めて索引を作る。
-// 大きな本文を含むので、検索・用語集・公式集を初めて開いたときに動的 import で読み込む。
-import { CHAPTERS, PARTS, TEXT_GLOSSARY } from "../textbook/content";
-import { CURRICULUM, EXERCISES } from "../learn/curriculum";
-import { HELP_PAGES } from "../help/content";
+// 本文は画面側がすでに読み込んだモジュール (sources.ts) から受け取る: ワーカーに本文を
+// もう 1 部同梱しない。索引作りと HTML からの文字の取り出しはワーカーで行う。
+import type { RawSources } from "./sources";
 import { SearchIndex, htmlToText, type SearchDoc } from "./engine";
 import { buildGlossary, linkTermsToChapters, type Term } from "./glossary";
 import { FORMULAS, type FormulaField } from "./formulas";
@@ -29,7 +28,7 @@ const fieldOf = (part: string, chapterId: string, tex: string): FormulaField | "
 };
 
 /** Display formulas written in the textbook (<div class="tb-math">), with their chapter and section. */
-export function extractTextFormulas(): TextFormula[] {
+export function extractTextFormulas(CHAPTERS: RawSources["chapters"]): TextFormula[] {
   const out: TextFormula[] = [];
   for (const c of CHAPTERS) {
     const re = /<h[23][^>]*>([\s\S]*?)<\/h[23]>|<div class="tb-math">([\s\S]*?)<\/div>/g;
@@ -51,8 +50,9 @@ export interface Corpus {
 
 let cached: Corpus | null = null;
 
-export function buildCorpus(): Corpus {
+export function buildCorpus(src: RawSources): Corpus {
   if (cached) return cached;
+  const { chapters: CHAPTERS, parts: PARTS, textGlossary: TEXT_GLOSSARY, curriculum: CURRICULUM, exercises: EXERCISES, help: HELP_PAGES } = src;
   const docs: SearchDoc[] = [];
   const partTitle = new Map(PARTS.map((p) => [p.id, p.title]));
   for (const c of CHAPTERS)
@@ -68,6 +68,6 @@ export function buildCorpus(): Corpus {
   const index = new SearchIndex(docs);
   linkTermsToChapters(glossary, index);
   const titles = new Map(CHAPTERS.map((c) => [c.id, c.title]));
-  cached = { index, glossary, textFormulas: extractTextFormulas(), chapterTitle: (id) => titles.get(id) };
+  cached = { index, glossary, textFormulas: extractTextFormulas(CHAPTERS), chapterTitle: (id) => titles.get(id) };
   return cached;
 }

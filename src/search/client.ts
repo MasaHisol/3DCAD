@@ -10,7 +10,15 @@ const pending = new Map<number, Pending>();
 
 type Req = SearchRequest extends infer T ? (T extends SearchRequest ? Omit<T, "id"> : never) : never;
 
-function ask(req: Req): Promise<SearchResponse> {
+let ready: Promise<unknown> | null = null;
+
+async function ask(req: Req): Promise<SearchResponse> {
+  // the texts come from this side (already-loaded chunks), the worker only indexes them
+  await (ready ??= import("./sources").then((m) => send({ kind: "init", src: m.rawSources() })));
+  return send(req);
+}
+
+function send(req: Req): Promise<SearchResponse> {
   if (!worker) {
     worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent<SearchResponse>) => {
