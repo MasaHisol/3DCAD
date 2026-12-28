@@ -9,6 +9,7 @@ import { h, iconEl, toast } from "../ui/dom";
 import { icon } from "../ui/icons";
 import { Ribbon } from "../ui/ribbon";
 import { buildRibbonTabs } from "../commands/registry";
+import { installUsability } from "../usability";
 import { ViewCube } from "../viewer/viewcube";
 import { Viewport } from "../viewer/viewport";
 import { openShortcuts } from "../ui/dialogs";
@@ -189,6 +190,7 @@ export function mount(app: App, root: HTMLElement) {
   app.asm.store.on(dwChange);
   app.setModelTool();
   app.installKeys();
+  installUsability(app);
   window.addEventListener("beforeunload", (e) => {
     if (app.store.dirty || app.markup?.dirty) e.preventDefault();
   });

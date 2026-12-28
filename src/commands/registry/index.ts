@@ -19,6 +19,8 @@ import { SKETCH_COMMANDS, SKETCH_TAB } from "./sketch";
 import type { CommandDef, CommandEnv, LayoutRef, LayoutTab } from "./types";
 import { SEARCH_COMMANDS, VIEW_COMMANDS, VIEW_TAB } from "./view";
 import { VIEWER_UX_COMMANDS } from "./viewerUx";
+import { effectiveKey, type KeyOverrides } from "../../usability/keymap";
+import { applyRibbonCustom, emptyRibbonCustom, MY_TAB_ID, type RibbonCustom } from "../../usability/ribbonCustom";
 
 export type { CommandDef, CommandEnv, LayoutTab, UndoHint } from "./types";
 
@@ -30,6 +32,17 @@ export const RIBBON_LAYOUT: readonly LayoutTab[] = [ASSEMBLY_TAB, ...PART_TABS, 
 
 const byId = new Map(COMMAND_DEFS.map((d) => [d.id, d]));
 
+// 段階 8: user shortcuts / ribbon customisation and command-run listeners (src/usability)
+let keyOverrides: KeyOverrides = {};
+let ribbonCustom: RibbonCustom = emptyRibbonCustom();
+const runHooks: ((d: CommandDef) => void)[] = [];
+export const setKeyOverrides = (o: KeyOverrides) => void (keyOverrides = o);
+export const setRibbonCustom = (c: RibbonCustom) => void (ribbonCustom = c);
+/** The command's shortcut with the user's rebinding applied. */
+export const shortcutOf = (d: CommandDef) => effectiveKey(d, keyOverrides);
+/** Called before every command run (ribbon, menus, search, keys). */
+export const onCommandRun = (f: (d: CommandDef) => void) => void runHooks.push(f);
+
 export function getCommandDef(id: string): CommandDef | undefined {
   return byId.get(id);
 }
@@ -39,6 +52,7 @@ export function getCommandDef(id: string): CommandDef | undefined {
  * hint (one transaction per command, view commands never dirty the file).
  */
 export function runCommand(app: App, d: CommandDef): void {
+  for (const f of runHooks) f(d);
   if (!import.meta.env?.DEV) return d.run(app);
   const bad = undoHintViolation(d.undo, recordEntries(() => d.run(app)));
   if (bad) console.warn(`[undo] command ${d.id}: ${bad}`);
@@ -70,7 +84,7 @@ export function ribbonButton(app: App, ref: LayoutRef, small = false): RibbonBut
     id: d.id,
     label: o.label ?? d.label,
     icon: o.icon ?? d.icon,
-    shortcut: "shortcut" in o ? o.shortcut : d.shortcut,
+    shortcut: "shortcut" in o && !(d.id in keyOverrides) ? o.shortcut : shortcutOf(d),
     tip: "tip" in o ? o.tip : d.tip,
     size: small ? "small" : (d.size ?? "large"),
     action: () => runCommand(app, d),
@@ -81,8 +95,9 @@ export function ribbonButton(app: App, ref: LayoutRef, small = false): RibbonBut
 
 /** The ribbon tabs, generated from RIBBON_LAYOUT. */
 export function buildRibbonTabs(app: App): RibbonTab[] {
-  return RIBBON_LAYOUT.map((t) => {
+  return applyRibbonCustom(RIBBON_LAYOUT, ribbonCustom).map((t) => {
     const env = t.env;
+    const mine = t.id === MY_TAB_ID;
     return {
       id: t.id,
       label: t.label,
@@ -90,10 +105,18 @@ export function buildRibbonTabs(app: App): RibbonTab[] {
       visible: env ? () => inEnv(app, env) : undefined,
       panels: t.panels.map((p) => ({
         title: p.title,
-        items: p.items.map((it): RibbonItem => (typeof it === "object" && "stack" in it ? { stack: it.stack.map((r) => ribbonButton(app, r, true)) } : ribbonButton(app, it))),
+        items: p.items.map((it): RibbonItem => (typeof it === "object" && "stack" in it ? { stack: it.stack.map((r) => ribbonButton(app, r, true)) } : mine ? anyEnvButton(app, it) : ribbonButton(app, it))),
       })),
     };
   });
+}
+
+/** A button of the user tab: disabled outside the command's environments. */
+function anyEnvButton(app: App, ref: LayoutRef): RibbonButton {
+  const b = ribbonButton(app, ref);
+  const d = must(typeof ref === "string" ? ref : ref.id);
+  const en = b.enabled;
+  return { ...b, enabled: () => inCommandEnv(app, d) && (!en || en()) };
 }
 
 /** Every command id placed in the ribbon layout. */
@@ -123,7 +146,10 @@ export function commandRing(app: App, specs: readonly MenuSpec[]): MarkingItem[]
 /** Keyboard shortcut → command, for the commands of one environment (letters and Ctrl+Shift+letter). */
 export function shortcutTable(env: CommandEnv): Map<string, CommandDef> {
   const out = new Map<string, CommandDef>();
-  for (const d of COMMAND_DEFS) if (d.shortcut && d.envs !== "all" && d.envs.includes(env) && /^(Ctrl\+Shift\+)?[A-Z]$/.test(d.shortcut)) out.set(d.shortcut, d);
+  for (const d of COMMAND_DEFS) {
+    const k = shortcutOf(d);
+    if (k && d.envs !== "all" && d.envs.includes(env) && /^(Ctrl\+Shift\+)?[A-Z]$/.test(k)) out.set(k, d);
+  }
   return out;
 }
 
@@ -137,6 +163,7 @@ export function shortcutCommand(env: CommandEnv, e: { key: string; ctrlKey: bool
 
 /** Runs a command from the keyboard. */
 export function runKey(app: App, d: CommandDef) {
+  for (const f of runHooks) f(d);
   (d.runKey ?? d.run)(app);
 }
 

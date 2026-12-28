@@ -1,7 +1,7 @@
-import { closeMenus, h, modal, toast } from "../ui/dom";
-import { checkboxField, selectField } from "../ui/kit/fields";
+import { closeMenus } from "../ui/dom";
+import { loadUserPrefs, setPrefs, usability } from "../usability";
+import { openSettingsDialog } from "../usability/settingsUi";
 import { runKey, shortcutCommand } from "../commands/registry";
-import { NAV_PRESETS, type NavPreset } from "../viewer/viewport";
 import { openCommandSearch } from "../ui/commandSearch";
 import { viewerAllowsKey } from "../ui/viewerMode";
 import { hoveredCommand, openHelp } from "../help";
@@ -11,58 +11,16 @@ import type { App } from "../app";
 // come from the shortcut table of the command registry (src/commands/registry).
 
 export function loadSettings(app: App) {
-  try {
-    const s = JSON.parse(localStorage.getItem("3dcad.settings") ?? "{}") as { nav?: NavPreset; invertWheel?: boolean };
-    if (s.nav && NAV_PRESETS.some((p) => p.id === s.nav)) app.vp.navPreset = s.nav;
-    app.vp.invertWheel = !!s.invertWheel;
-  } catch {
-    /* defaults */
-  }
+  loadUserPrefs(app);
 }
 
 export function saveSettings(app: App) {
-  try {
-    localStorage.setItem("3dcad.settings", JSON.stringify({ nav: app.vp.navPreset, invertWheel: app.vp.invertWheel }));
-  } catch {
-    /* ignore */
-  }
+  setPrefs(app, { ...usability.prefs, nav: app.vp.navPreset, invertWheel: app.vp.invertWheel });
 }
 
+/** オプション: mouse, shortcuts, ribbon, suggestions, export / import and presets (src/usability/settingsUi.ts). */
 export function openSettings(app: App) {
-  const help = h("p", { class: "muted" });
-  const upd = (v: string) => (help.textContent = NAV_PRESETS.find((p) => p.id === v)!.help + "。ホイール: ズーム、Alt+左ドラッグ: オービット (共通)");
-  const preset = selectField({ label: "操作プリセット", options: NAV_PRESETS.map((p) => ({ value: p.id, label: p.label })), value: app.vp.navPreset, onChange: upd });
-  const sel = preset.select;
-  upd(sel.value);
-  const wheel = checkboxField({ label: "ホイールのズーム方向を反転", value: app.vp.invertWheel, onChange: () => {} }).input;
-  const body = h(
-    "div",
-    { class: "settings" },
-    h("h3", {}, "マウス操作"),
-    preset.el,
-    help,
-    wheel.parentElement!,
-    h("p", { class: "muted" }, "普段お使いの CAD に合わせて選ぶと、同じ感覚で画面を操作できます。"),
-  );
-  modal({
-    title: "オプション",
-    icon: "settings",
-    width: 520,
-    body,
-    buttons: [
-      {
-        label: "OK",
-        primary: true,
-        onClick: () => {
-          app.vp.navPreset = sel.value as NavPreset;
-          app.vp.invertWheel = wheel.checked;
-          app.saveSettings();
-          toast(`マウス操作: ${NAV_PRESETS.find((p) => p.id === sel.value)!.label} 方式`, "ok", 2000);
-        },
-      },
-      { label: "キャンセル" },
-    ],
-  });
+  openSettingsDialog(app);
 }
 
 export function installKeys(app: App) {
@@ -83,6 +41,8 @@ export function installKeys(app: App) {
     if (app.viewer.active && (e.ctrlKey || e.metaKey) && k.toLowerCase() === "o") return void (e.preventDefault(), app.viewer.pickAndOpen());
     // H / Shift+H / I (display), Esc ends an Alt+click
     if (!app.sketchEditor && app.viewCtx.key(e)) return void e.preventDefault();
+    // 段階 8: Alt+1..5 / Tab on the command suggestion bar
+    if (app.env !== "drawing" && usability.bar?.key(e)) return void e.preventDefault();
     const ctrl = e.ctrlKey || e.metaKey;
     const kl = k.toLowerCase();
     // Ctrl+Shift combinations first (Inventor defaults)

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { PlaneDef, Vec3 } from "../../core/types";
 import { noteInteraction } from "./interaction";
+import { navModeFor } from "./navPresets";
 import type { Viewport, ViewState } from "../viewport";
 
 // Viewport camera and navigation: mouse handling, zoom / pan / orbit, standard views and fitting.
@@ -54,14 +55,10 @@ export function onPointerDown(app: Viewport, e: PointerEvent) {
   const orbitKey = app.keysDown.has("F4");
   const panKey = app.keysDown.has("F2");
   const zoomKey = app.keysDown.has("F3");
-  let mode: "orbit" | "pan" | "zoom" | null = null;
-  const p = app.navPreset;
-  if (e.button === 1) {
-    if (p === "solidworks") mode = e.ctrlKey ? "pan" : e.shiftKey ? "zoom" : "orbit";
-    else if (p === "creo") mode = e.shiftKey ? "pan" : e.ctrlKey ? "zoom" : "orbit";
-    else mode = e.shiftKey ? "orbit" : "pan"; // Inventor / Fusion 360 / Onshape
-  } else if (e.button === 2 && p === "onshape") mode = e.ctrlKey ? "pan" : "orbit";
-  else if (e.button === 0 && (orbitKey || e.altKey || app.navMode === "orbit")) mode = "orbit";
+  let mode: "orbit" | "pan" | "zoom" | null = navModeFor(app.navPreset, e);
+  if (mode) {
+    // preset button
+  } else if (e.button === 0 && (orbitKey || e.altKey || app.navMode === "orbit")) mode = "orbit";
   else if (e.button === 0 && (panKey || app.navMode === "pan")) mode = "pan";
   else if (e.button === 0 && (zoomKey || app.navMode === "zoom")) mode = "zoom";
   else if (e.button === 2 && e.shiftKey) mode = "orbit";
@@ -80,6 +77,8 @@ export function onPointerMove(app: Viewport, e: PointerEvent) {
     const dx = e.clientX - app.drag.x, dy = e.clientY - app.drag.y;
     if (!app.drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     app.drag.moved = true;
+    // CATIA: pressing left / right while panning with the middle button rotates
+    if (app.navPreset === "catia" && app.drag.mode === "pan" && e.buttons & 4 && e.buttons & 3) app.drag.mode = "orbit";
     noteInteraction(app);
     app.drag.x = e.clientX;
     app.drag.y = e.clientY;

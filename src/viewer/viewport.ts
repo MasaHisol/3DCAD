@@ -49,15 +49,8 @@ export interface Pick {
   key?: string;
 }
 
-export type NavPreset = "inventor" | "fusion" | "solidworks" | "creo" | "onshape";
-
-export const NAV_PRESETS: { id: NavPreset; label: string; help: string }[] = [
-  { id: "inventor", label: "Inventor", help: "中ボタン: 画面移動 / Shift+中ボタン: オービット" },
-  { id: "fusion", label: "Fusion 360", help: "中ボタン: 画面移動 / Shift+中ボタン: オービット" },
-  { id: "solidworks", label: "SOLIDWORKS", help: "中ボタン: 回転 / Ctrl+中ボタン: 画面移動 / Shift+中ボタン: ズーム" },
-  { id: "creo", label: "Creo", help: "中ボタン: 回転 / Shift+中ボタン: 画面移動 / Ctrl+中ボタン: ズーム" },
-  { id: "onshape", label: "Onshape", help: "右ドラッグ: 回転 / 中ボタン・Ctrl+右ドラッグ: 画面移動" },
-];
+export { NAV_PRESETS, navModeFor, type NavPreset } from "./viewport/navPresets";
+import type { NavPreset } from "./viewport/navPresets";
 
 export type VisualStyle = "shadedEdges" | "shaded" | "wireframe" | "hiddenEdges";
 
@@ -181,6 +174,8 @@ export class Viewport {
 
   hover: Pick | null = null;
   selection: Pick[] = [];
+  /** Called after setSelection (段階 8 suggestion bar). */
+  onSelectionChange: (() => void) | null = null;
   pickKinds = new Set<PickKind>(["face", "edge"]);
   pickFilter: ((p: Pick) => boolean) | null = null;
   tool: ToolHandler | null = null;

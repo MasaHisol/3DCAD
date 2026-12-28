@@ -40,6 +40,8 @@ export class Ribbon {
   tabFilter: ((t: RibbonTab) => boolean) | null = null;
   /** Opens the help page of a command (tooltip "ヘルプ" link). */
   onHelp: ((id: string) => void) | null = null;
+  /** Called after the button states are refreshed (段階 8 suggestion bar). */
+  onRefresh: (() => void) | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -228,5 +230,6 @@ export class Ribbon {
       el.disabled = def.enabled ? !def.enabled() : false;
       el.classList.toggle("on", def.active ? def.active() : false);
     }
+    this.onRefresh?.();
   }
 }

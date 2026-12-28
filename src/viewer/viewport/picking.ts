@@ -211,6 +211,7 @@ export function setHover(app: Viewport, p: Pick | null) {
 export function setSelection(app: Viewport, list: Pick[]) {
   app.selection = list;
   app.refreshHighlights();
+  app.onSelectionChange?.();
 }
 
 /**
