@@ -1411,3 +1411,170 @@ mark {
     font-size: 0.92em;
   }
 }
+
+/* ---- 全文検索・用語集・公式集 (searchPages.ts) ---- */
+.tb-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.tb-filter {
+  padding: 3px 10px;
+  border: 1px solid var(--tb-border);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--tb-text-2);
+  text-decoration: none;
+}
+.tb-filter.on {
+  background: var(--tb-accent);
+  border-color: var(--tb-accent);
+  color: #fff;
+}
+.tb-search-stat {
+  font-size: 13px;
+  color: var(--tb-text-3);
+}
+.tb-type {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--tb-accent-2);
+  color: var(--tb-accent);
+}
+.tb-linkbtn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--tb-accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.tb-gloss-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+.tb-gloss-tools input,
+.tb-gloss-tools select,
+.tb-calc input {
+  padding: 5px 8px;
+  border: 1px solid var(--tb-border);
+  border-radius: 6px;
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font: inherit;
+}
+.tb-gloss-tools input {
+  flex: 1;
+}
+.tb-reading {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--tb-text-3);
+}
+.tb-field {
+  margin-left: 10px;
+  font-size: 11px;
+  font-weight: 400;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tb-surface-2);
+  color: var(--tb-text-2);
+}
+.tb-gloss-links {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.tb-gloss-item.focus dt,
+.tb-formula.focus {
+  outline: 2px solid var(--tb-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.tb-term,
+.tb-term-demo {
+  color: inherit;
+  text-decoration: underline dotted var(--tb-accent);
+  text-underline-offset: 3px;
+}
+.tb-term-tip {
+  position: absolute;
+  z-index: 50;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--tb-border);
+  border-radius: 8px;
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  font-size: 13px;
+  pointer-events: none;
+}
+.tb-term-tip span,
+.tb-term-tip i,
+.tb-term-tip small {
+  color: var(--tb-text-3);
+}
+.tb-term-tip p {
+  margin: 4px 0;
+}
+mark.tb-hit.current {
+  background: #fb923c;
+}
+.tb-formula {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--tb-border);
+  border-radius: 8px;
+  background: var(--tb-surface);
+}
+.tb-formula h3 {
+  margin: 0 0 4px;
+}
+.tb-vars {
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.tb-vars td {
+  padding: 1px 12px 1px 0;
+}
+.tb-vars .res td {
+  font-weight: 700;
+}
+.tb-calc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: end;
+  margin-top: 8px;
+}
+.tb-calc label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--tb-text-2);
+}
+.tb-calc input {
+  width: 110px;
+}
+.tb-calc-out {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--tb-good);
+}
+.tb-src {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.tb-text-formula {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--tb-border);
+  font-size: 12px;
+}

@@ -1,15 +1,19 @@
 import { mountMechSim } from "./mechsim";
 import "./textbook.css";
-import { CHAPTERS, PARTS, TEXT_GLOSSARY } from "./content";
+import { CHAPTERS, PARTS } from "./content";
 import type { TextChapter } from "./types";
 import { mountWidgets } from "./widgets";
 import { installFigKit } from "./figkit";
 import { renderMath } from "./math";
 import { ROADMAP } from "../learn/roadmap";
+import { annotateTerms, formulasPage, glossaryPage, glossaryTerms, installTermTooltips, jumpToHit, searchPage, setChapterTitles } from "./searchPages";
+import type { DocType } from "../search/engine";
 
 // ------------------------------------------------------------ progress ---
 
 installFigKit();
+installTermTooltips();
+setChapterTitles((id) => CHAPTERS.find((c) => c.id === id)?.title ?? id);
 
 const KEY = "3dcad.textbook.v1";
 interface Progress {
@@ -37,7 +41,6 @@ const today = () => new Date().toISOString().slice(0, 10);
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const stars = (n: number) => "★".repeat(n) + "☆".repeat(3 - n);
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const partOf = (c: TextChapter) => PARTS.find((p) => p.id === c.part)!;
 
 /** Ask a running 3DCAD Studio window (same origin) to start a lesson; fall back to opening the app. */
@@ -74,9 +77,10 @@ function shell() {
 <header class="tb-top">
   <button class="tb-menu" aria-label="目次" title="目次">☰</button>
   <a class="tb-brand" href="#/"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z" fill="currentColor" fill-opacity=".25"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg><span>設計の座学テキスト</span></a>
-  <input class="tb-search" type="search" placeholder="検索 (例: たわみ、はめあい、抜き勾配)" aria-label="テキストを検索">
+  <input class="tb-search" type="search" placeholder="全文検索 (例: たわみ、はめあい、抜き勾配)  Ctrl+K" aria-label="テキスト・レッスン・用語を検索">
   <span class="tb-spacer"></span>
   <a class="tb-link" href="#/glossary">用語集</a>
+  <a class="tb-link" href="#/formulas">公式集</a>
   <button class="tb-iconbtn" data-act="print" title="印刷 / PDF">印刷</button>
   <button class="tb-iconbtn" data-act="theme" title="ライト / ダーク表示を切り替え">表示テーマ</button>
 </header>
@@ -97,9 +101,21 @@ function shell() {
     }
   });
   const search = $<HTMLInputElement>(".tb-search");
+  let timer = 0;
   search.addEventListener("input", () => {
-    const q = search.value.trim();
-    location.hash = q ? `#/search/${encodeURIComponent(q)}` : "#/";
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      const q = search.value.trim();
+      const t = /[?&]t=(\w+)/.exec(location.hash)?.[1];
+      location.hash = q ? `#/search/${encodeURIComponent(q)}${t ? `?t=${t}` : ""}` : "#/";
+    }, 150);
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      search.focus();
+      search.select();
+    }
   });
 }
 
@@ -115,7 +131,8 @@ function renderNav(current: string) {
         .map((c) => `<a href="#/c/${c.id}" class="${c.id === current ? "on" : ""}${p.read[c.id] ? " read" : ""}"><span class="dot"></span>${c.title}</a>`)
         .join("")}</div>`;
     }).join("") +
-    `<a class="tb-nav-home${current === "glossary" ? " on" : ""}" href="#/glossary">用語集 (${TEXT_GLOSSARY.length} 語)</a>`;
+    `<a class="tb-nav-home${current === "glossary" ? " on" : ""}" href="#/glossary">用語集 (${glossaryTerms().length} 語)</a>` +
+    `<a class="tb-nav-home${current === "formulas" ? " on" : ""}" href="#/formulas">公式集</a>`;
 }
 
 // --------------------------------------------------------------- pages ---
@@ -243,26 +260,6 @@ function wireChapter(c: TextChapter, main: HTMLElement) {
   main.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((b) => b.addEventListener("click", () => startLesson(b.dataset.lesson!)));
 }
 
-function glossary() {
-  return `<article class="tb-article"><h1>用語集</h1><p class="tb-lead">設計・構造力学・製造・デザインの用語 ${TEXT_GLOSSARY.length} 語。上の検索欄からも探せます。</p><dl class="tb-gloss">${TEXT_GLOSSARY.map(
-    (g) => `<dt>${g.term}${g.en ? `<small>${g.en}</small>` : ""}</dt><dd>${g.desc}</dd>`,
-  ).join("")}</dl></article>`;
-}
-
-function searchPage(q: string) {
-  const ql = q.toLowerCase();
-  const hits = CHAPTERS.map((c) => {
-    const text = plain(`${c.title} ${c.lead} ${c.body} ${c.points.join(" ")}`);
-    const i = text.toLowerCase().indexOf(ql);
-    return i < 0 ? null : { c, snip: text.slice(Math.max(0, i - 40), i + 80) };
-  }).filter((x): x is { c: TextChapter; snip: string } => !!x);
-  const terms = TEXT_GLOSSARY.filter((g) => `${g.term} ${g.en ?? ""} ${g.desc}`.toLowerCase().includes(ql));
-  const mark = (s: string) => esc(s).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
-  return `<article class="tb-article"><h1>「${esc(q)}」の検索結果</h1>
-${hits.length ? `<ul class="tb-hits">${hits.map((h) => `<li><a href="#/c/${h.c.id}">${h.c.title}</a><small>${partOf(h.c).title}</small><p>…${mark(h.snip)}…</p></li>`).join("")}</ul>` : "<p>本文に一致する章はありません。</p>"}
-${terms.length ? `<h2>用語</h2><dl class="tb-gloss">${terms.map((g) => `<dt>${g.term}${g.en ? `<small>${g.en}</small>` : ""}</dt><dd>${mark(g.desc)}</dd>`).join("")}</dl>` : ""}</article>`;
-}
-
 // --------------------------------------------------------------- route ---
 
 let disposeSim: (() => void) | null = null;
@@ -273,11 +270,16 @@ function route() {
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
   document.body.classList.remove("nav-open");
   let cur = "";
-  if (h.startsWith("c/")) {
-    const c = CHAPTERS.find((x) => x.id === h.slice(2));
+  const [path, query = ""] = h.split(/\?(.*)/s);
+  const param = (k: string) => new URLSearchParams(query).get(k) ?? "";
+  if (path.startsWith("c/")) {
+    const c = CHAPTERS.find((x) => x.id === path.slice(2));
     if (c) {
       main.innerHTML = chapter(c);
       wireChapter(c, main);
+      annotateTerms(main.querySelector<HTMLElement>(".tb-body")!);
+      const hit = param("hit");
+      if (hit) requestAnimationFrame(() => jumpToHit(main.querySelector<HTMLElement>(".tb-article")!, hit));
       cur = c.id;
       document.title = `${c.title} — 設計の座学テキスト`;
     } else main.innerHTML = home();
@@ -286,20 +288,26 @@ function route() {
     disposeSim = mountMechSim(main, model);
     cur = "";
     document.title = `機構シミュレータ — 設計の座学テキスト`;
-  } else if (h === "glossary") {
-    main.innerHTML = glossary();
+  } else if (path === "glossary" || path.startsWith("glossary/")) {
+    glossaryPage(main, path.slice(9));
     cur = "glossary";
     document.title = "用語集 — 設計の座学テキスト";
-  } else if (h.startsWith("search/")) {
-    main.innerHTML = searchPage(h.slice(7));
+  } else if (path === "formulas" || path.startsWith("formulas/")) {
+    formulasPage(main, path.slice(9));
+    cur = "formulas";
+    document.title = "公式集 — 設計の座学テキスト";
+  } else if (path.startsWith("search/")) {
+    searchPage(main, path.slice(7), param("t") as DocType | "", startLesson);
     cur = "search";
+    document.title = "検索 — 設計の座学テキスト";
   } else {
     main.innerHTML = home();
     document.title = "設計の座学テキスト — 3DCAD Studio";
   }
-  if (!h.startsWith("search/")) $<HTMLInputElement>(".tb-search").value = "";
+  if (!path.startsWith("search/")) $<HTMLInputElement>(".tb-search").value = "";
+  else if (document.activeElement !== $(".tb-search")) $<HTMLInputElement>(".tb-search").value = path.slice(7);
   renderNav(cur);
-  if (!h.startsWith("search/")) main.scrollTo(0, 0);
+  if (!path.startsWith("search/") && !param("hit") && !/^(glossary|formulas)\/./.test(path)) main.scrollTo(0, 0);
 }
 
 shell();
